@@ -1249,6 +1249,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: true });
       }
 
+      case 'mark_all_notifications_read': {
+        await supabase
+          .from('notifications')
+          .update({ is_read: true })
+          .eq('user_id', session.user_id)
+          .eq('is_read', false);
+        return NextResponse.json({ success: true });
+      }
+
       case 'get_school_vehicles': {
         const s = session as any;
         const schoolId = params?.school_id || s.primary_school_id || s.school_id || s.primary_school?.id;

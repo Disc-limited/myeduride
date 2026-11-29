@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import {
   Megaphone,
   Calendar,
@@ -13,13 +13,19 @@ import {
   ChevronLeft,
   Paperclip,
   ExternalLink,
+  Check,
+  CheckCheck,
   Info
 } from 'lucide-react';
+import { getSession } from '@/lib/api';
 
 interface SchoolNoticeBannerProps {
   role?: string;
   schoolId?: string;
   className?: string;
+  readNoticeIds?: string[];
+  onDismissNotice?: (id: string) => void;
+  onDismissAll?: () => void;
 }
 
 const CATEGORY_STYLES: Record<string, { label: string; bg: string; text: string; border: string; icon: any }> = {
@@ -71,28 +77,70 @@ export default function SchoolNoticeBanner({
   role = 'parents',
   schoolId,
   className = '',
+  readNoticeIds = [],
+  onDismissNotice,
+  onDismissAll,
 }: SchoolNoticeBannerProps) {
   const [notices, setNotices] = useState<any[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const storageKey = `eduride_read_notices_${role}_${schoolId || 'all'}`;
+  // Helper to persist dismissed IDs across all potential namespaces
+  const persistDismissedIds = (newIds: string[]) => {
+    try {
+      const sess = getSession();
+      if (sess?.user_id) {
+        localStorage.setItem(`eduride_read_notices_${sess.user_id}`, JSON.stringify(newIds));
+        localStorage.setItem(`eduride_dismissed_banners_${sess.user_id}`, JSON.stringify(newIds));
+      }
+      if (schoolId) {
+        localStorage.setItem(`eduride_read_notices_${role}_${schoolId}`, JSON.stringify(newIds));
+      }
+      localStorage.setItem(`eduride_read_notices_${role}_all`, JSON.stringify(newIds));
+      localStorage.setItem('eduride_read_notices_global', JSON.stringify(newIds));
+    } catch {
+      // ignore
+    }
+  };
 
   // Restore previously read/dismissed notices from persistent storage
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setDismissedIds(parsed);
+      const allRead = new Set<string>();
+      const sess = getSession();
+      if (sess?.user_id) {
+        const u1 = localStorage.getItem(`eduride_read_notices_${sess.user_id}`);
+        if (u1) {
+          try { JSON.parse(u1).forEach((id: string) => allRead.add(id)); } catch {}
+        }
+        const u2 = localStorage.getItem(`eduride_dismissed_banners_${sess.user_id}`);
+        if (u2) {
+          try { JSON.parse(u2).forEach((id: string) => allRead.add(id)); } catch {}
         }
       }
+      if (schoolId) {
+        const s1 = localStorage.getItem(`eduride_read_notices_${role}_${schoolId}`);
+        if (s1) {
+          try { JSON.parse(s1).forEach((id: string) => allRead.add(id)); } catch {}
+        }
+      }
+      const s2 = localStorage.getItem(`eduride_read_notices_${role}_all`);
+      if (s2) {
+        try { JSON.parse(s2).forEach((id: string) => allRead.add(id)); } catch {}
+      }
+      const g = localStorage.getItem('eduride_read_notices_global');
+      if (g) {
+        try { JSON.parse(g).forEach((id: string) => allRead.add(id)); } catch {}
+      }
+      if (Array.isArray(readNoticeIds)) {
+        readNoticeIds.forEach((id) => allRead.add(id));
+      }
+      setDismissedIds(Array.from(allRead));
     } catch {
       // ignore
     }
-  }, [storageKey]);
+  }, [role, schoolId, readNoticeIds]);
 
   useEffect(() => {
     fetchActiveNotices();
@@ -110,7 +158,6 @@ export default function SchoolNoticeBanner({
       if (res.ok && data.notices) {
         setNotices((prev) => {
           if (data.notices.length > prev.length) {
-            // New notice arrived! Reset index to 0 so the fresh notice pops up on top
             setCurrentIndex(0);
           }
           return data.notices;
@@ -123,7 +170,16 @@ export default function SchoolNoticeBanner({
     }
   };
 
-  const activeNotices = notices.filter((n) => !dismissedIds.includes(n.id));
+  // Merge internal dismissed IDs with parent-provided readNoticeIds
+  const allDismissedSet = useMemo(() => {
+    const s = new Set<string>(dismissedIds);
+    if (Array.isArray(readNoticeIds)) {
+      readNoticeIds.forEach((id) => s.add(id));
+    }
+    return s;
+  }, [dismissedIds, readNoticeIds]);
+
+  const activeNotices = notices.filter((n) => !allDismissedSet.has(n.id));
 
   if (loading || activeNotices.length === 0) return null;
 
@@ -132,17 +188,24 @@ export default function SchoolNoticeBanner({
   const CategoryIcon = catConfig.icon;
 
   const handleDismiss = (id: string) => {
-    setDismissedIds((prev) => {
-      const updated = Array.from(new Set([...prev, id]));
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(updated));
-      } catch {
-        // ignore
-      }
-      return updated;
-    });
+    const updated = Array.from(new Set([...dismissedIds, id]));
+    setDismissedIds(updated);
+    persistDismissedIds(updated);
+    if (onDismissNotice) {
+      onDismissNotice(id);
+    }
     if (currentIndex >= activeNotices.length - 1) {
       setCurrentIndex(Math.max(0, activeNotices.length - 2));
+    }
+  };
+
+  const handleDismissAll = () => {
+    const currentActiveIds = activeNotices.map((n) => n.id);
+    const updated = Array.from(new Set([...dismissedIds, ...currentActiveIds]));
+    setDismissedIds(updated);
+    persistDismissedIds(updated);
+    if (onDismissAll) {
+      onDismissAll();
     }
   };
 
@@ -189,8 +252,8 @@ export default function SchoolNoticeBanner({
               {currentNotice.message}
             </p>
 
-            {currentNotice.media_url && (
-              <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center gap-3">
+              {currentNotice.media_url && (
                 <a
                   href={currentNotice.media_url}
                   target="_blank"
@@ -201,8 +264,16 @@ export default function SchoolNoticeBanner({
                   <span>View Notice Attachment / Document</span>
                   <ExternalLink size={12} />
                 </a>
-              </div>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={() => handleDismiss(currentNotice.id)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-white/90 hover:bg-white px-3 py-1 rounded-xl border border-emerald-300 shadow-2xs transition-all cursor-pointer"
+              >
+                <Check size={13} className="text-emerald-600" />
+                <span>Mark as read</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -213,7 +284,7 @@ export default function SchoolNoticeBanner({
               <button
                 type="button"
                 onClick={() => setCurrentIndex((prev) => (prev > 0 ? prev - 1 : activeNotices.length - 1))}
-                className="p-1 hover:bg-slate-100 rounded-lg transition-colors"
+                className="p-1 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                 title="Previous Notice"
               >
                 <ChevronLeft size={14} />
@@ -224,7 +295,7 @@ export default function SchoolNoticeBanner({
               <button
                 type="button"
                 onClick={() => setCurrentIndex((prev) => (prev < activeNotices.length - 1 ? prev + 1 : 0))}
-                className="p-1 hover:bg-slate-100 rounded-lg transition-colors"
+                className="p-1 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                 title="Next Notice"
               >
                 <ChevronRight size={14} />
@@ -232,10 +303,21 @@ export default function SchoolNoticeBanner({
             </div>
           )}
 
+          {activeNotices.length > 1 && (
+            <button
+              type="button"
+              onClick={handleDismissAll}
+              className="px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:text-rose-600 bg-white/80 hover:bg-white rounded-xl border border-slate-200 transition-colors cursor-pointer"
+              title="Dismiss all active notices"
+            >
+              Dismiss all
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => handleDismiss(currentNotice.id)}
-            className="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-slate-400 hover:text-slate-700 border border-slate-200 flex items-center justify-center transition-colors"
+            className="w-7 h-7 rounded-full bg-white/80 hover:bg-white text-slate-400 hover:text-slate-700 border border-slate-200 flex items-center justify-center transition-colors cursor-pointer"
             title="Dismiss notice"
           >
             <X size={14} />

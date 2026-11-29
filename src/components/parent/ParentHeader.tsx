@@ -46,8 +46,8 @@ const DEFAULT_PARENT_AVATAR =
 export default function ParentHeader({
   userName,
   userPhotoUrl,
-  unreadNotifsCount = 3,
-  unreadChatCount = 2,
+  unreadNotifsCount = 0,
+  unreadChatCount = 0,
   onOpenNotifications,
   onOpenChat,
   onOpenMigoAI,
@@ -61,9 +61,9 @@ export default function ParentHeader({
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
 
-  // Ensure red notification badges always display unread numbers
-  const displayNotifCount = unreadNotifsCount > 0 ? unreadNotifsCount : 3;
-  const displayChatCount = unreadChatCount > 0 ? unreadChatCount : 2;
+  // Accurate unread badges: only display if count is greater than 0
+  const displayNotifCount = Math.max(0, unreadNotifsCount || 0);
+  const displayChatCount = Math.max(0, unreadChatCount || 0);
 
   // Use uploaded photo or fallback to default parent avatar image
   const avatarImageSrc = userPhotoUrl ? photoSrc(userPhotoUrl) || userPhotoUrl : DEFAULT_PARENT_AVATAR;
@@ -162,13 +162,15 @@ export default function ParentHeader({
             type="button"
             onClick={onOpenNotifications}
             className="relative p-2.5 rounded-2xl text-slate-600 hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200/60 group"
-            title={`${displayNotifCount} Unread Notifications`}
+            title={displayNotifCount > 0 ? `${displayNotifCount} Unread Notifications` : 'Notifications'}
             aria-label="Notifications"
           >
             <Bell className="w-5 h-5 text-slate-700 group-hover:text-emerald-700 transition-colors" />
-            <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center px-1 shadow-md ring-2 ring-white animate-pulse">
-              {displayNotifCount > 9 ? '9+' : displayNotifCount}
-            </span>
+            {displayNotifCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center px-1 shadow-md ring-2 ring-white animate-pulse">
+                {displayNotifCount > 9 ? '9+' : displayNotifCount}
+              </span>
+            )}
           </button>
 
           {/* EduChat Badge Icon with Red Badge */}
@@ -176,13 +178,15 @@ export default function ParentHeader({
             type="button"
             onClick={onOpenChat}
             className="relative p-2.5 rounded-2xl text-slate-600 hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200/60 group"
-            title={`${displayChatCount} Unread Chat Messages`}
+            title={displayChatCount > 0 ? `${displayChatCount} Unread Chat Messages` : 'EduChat Messages'}
             aria-label="EduChat Messages"
           >
             <MessageSquare className="w-5 h-5 text-slate-700 group-hover:text-emerald-700 transition-colors" />
-            <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 shadow-md ring-2 ring-white animate-pulse">
-              {displayChatCount > 9 ? '9+' : displayChatCount}
-            </span>
+            {displayChatCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 shadow-md ring-2 ring-white animate-pulse">
+                {displayChatCount > 9 ? '9+' : displayChatCount}
+              </span>
+            )}
           </button>
 
           {/* Migo AI Pill Button */}

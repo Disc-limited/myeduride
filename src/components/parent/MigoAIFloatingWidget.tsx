@@ -111,7 +111,7 @@ export default function MigoAIFloatingWidget({
   ];
 
   return (
-    <div className="fixed bottom-5 right-5 z-50">
+    <div className="fixed bottom-5 right-5 z-40">
       {/* Floating Robot Action Button */}
       <button
         type="button"

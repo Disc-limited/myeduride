@@ -27,6 +27,7 @@ import {
   Shield,
   MapPin,
   Home,
+  Settings,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { showWhatsAppToast } from '@/lib/notifications/whatsapp-toast';
@@ -39,6 +40,8 @@ import { ChatAttachmentPreview } from '@/components/chat/ChatAttachmentPreview';
 import { ChatMediaBubble } from '@/components/chat/ChatMediaBubble';
 import { VoiceRecordButton } from '@/components/chat/VoiceRecordButton';
 import { AccountSettingsModal } from '@/components/shared/AccountSettingsModal';
+import { ProfileSettingsCard } from '@/components/shared/ProfileSettingsCard';
+import { AccountSettingsCard } from '@/components/shared/AccountSettingsCard';
 import SchoolNoticeBanner from '@/components/shared/SchoolNoticeBanner';
 import SchoolNoticesInboxView from '@/components/shared/SchoolNoticesInboxView';
 import { CityPricingReadOnlyPanel } from '@/components/shared/CityPricingPanel';
@@ -622,13 +625,20 @@ export default function ParentDashboard() {
       setUserName(sess.full_name || sess.username || 'Parent');
       setUserPhotoUrl(sess.photo_url || sess.avatar_url || null);
       try {
-        const savedNotices = localStorage.getItem(`eduride_read_notices_${sess.user_id || 'parent'}`);
-        if (savedNotices) {
-          const parsed = JSON.parse(savedNotices);
-          if (Array.isArray(parsed)) {
-            setReadNoticeIds(parsed);
-          }
+        const allIds = new Set<string>();
+        const s1 = localStorage.getItem(`eduride_read_notices_${sess.user_id || 'parent'}`);
+        if (s1) {
+          try { JSON.parse(s1).forEach((id: string) => allIds.add(id)); } catch {}
         }
+        const s2 = localStorage.getItem(`eduride_dismissed_banners_${sess.user_id}`);
+        if (s2) {
+          try { JSON.parse(s2).forEach((id: string) => allIds.add(id)); } catch {}
+        }
+        const s3 = localStorage.getItem('eduride_read_notices_global');
+        if (s3) {
+          try { JSON.parse(s3).forEach((id: string) => allIds.add(id)); } catch {}
+        }
+        setReadNoticeIds(Array.from(allIds));
       } catch {
         // ignore
       }
@@ -836,9 +846,24 @@ export default function ParentDashboard() {
   };
 
   const markAllRead = async () => {
-    const unread = (notifications || []).filter((n: any) => !n?.is_read);
-    for (const n of unread) {
-      markRead(n.id);
+    try {
+      await fetchData('mark_all_notifications_read');
+    } catch (err) {
+      console.error('Error marking all notifications read:', err);
+    }
+    setNotifications((prev) => (prev || []).map((n: any) => ({ ...n, is_read: true })));
+
+    // Also mark all school announcements as read
+    markAllNoticesRead();
+
+    try {
+      const sess = getSession();
+      if (sess?.user_id) {
+        const notifIds = (notifications || []).map((n: any) => n.id);
+        localStorage.setItem(`eduride_read_notifs_${sess.user_id}`, JSON.stringify(notifIds));
+      }
+    } catch {
+      // ignore
     }
   };
 
@@ -847,12 +872,47 @@ export default function ParentDashboard() {
       const updated = Array.from(new Set([...prev, noticeId]));
       try {
         const sess = getSession();
-        localStorage.setItem(`eduride_read_notices_${sess?.user_id || 'parent'}`, JSON.stringify(updated));
+        if (sess?.user_id) {
+          localStorage.setItem(`eduride_read_notices_${sess.user_id}`, JSON.stringify(updated));
+          localStorage.setItem(`eduride_dismissed_banners_${sess.user_id}`, JSON.stringify(updated));
+        }
+        if (currentSchool?.id) {
+          localStorage.setItem(`eduride_read_notices_parents_${currentSchool.id}`, JSON.stringify(updated));
+        }
+        localStorage.setItem('eduride_read_notices_parents_all', JSON.stringify(updated));
+        localStorage.setItem('eduride_read_notices_global', JSON.stringify(updated));
       } catch {
         // ignore
       }
       return updated;
     });
+  };
+
+  const markAllNoticesRead = () => {
+    const allNoticeIds = (schoolAnnouncements || []).map((a: any) => a.id);
+    setReadNoticeIds((prev) => {
+      const updated = Array.from(new Set([...prev, ...allNoticeIds]));
+      try {
+        const sess = getSession();
+        if (sess?.user_id) {
+          localStorage.setItem(`eduride_read_notices_${sess.user_id}`, JSON.stringify(updated));
+          localStorage.setItem(`eduride_dismissed_banners_${sess.user_id}`, JSON.stringify(updated));
+        }
+        if (currentSchool?.id) {
+          localStorage.setItem(`eduride_read_notices_parents_${currentSchool.id}`, JSON.stringify(updated));
+        }
+        localStorage.setItem('eduride_read_notices_parents_all', JSON.stringify(updated));
+        localStorage.setItem('eduride_read_notices_global', JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+    fetch('/api/notifications/inbox', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mark_all: true, school_id: currentSchool?.id || schoolInfo?.id }),
+    }).catch(() => {});
   };
 
   const safeNotifications = notifications || [];
@@ -929,7 +989,15 @@ export default function ParentDashboard() {
   };
 
   // Map real notifications or highlights for Today's Highlights card (with sanitized clean text)
-  const highlightsList: HighlightItem[] = safeNotifications.slice(0, 5).map((n) => ({
+  // Only display unread updates or updates that actually occurred today, eliminating stale read notices
+  const todayDateStr = todayInLagos();
+  const todaysActiveNotifications = safeNotifications.filter((n: any) => {
+    if (!n?.is_read) return true;
+    const notifDate = n?.created_at ? String(n.created_at).slice(0, 10) : '';
+    return notifDate === todayDateStr;
+  });
+
+  const highlightsList: HighlightItem[] = todaysActiveNotifications.slice(0, 5).map((n: any) => ({
     id: n.id,
     time: safeFormatTime(n.created_at),
     text: cleanNotificationText(n.message || n.title || 'Child update logged'),
@@ -971,6 +1039,7 @@ export default function ParentDashboard() {
               setActiveTab('safety');
             }
             if (tab === 'migoai') setShowMigoAI(true);
+            if (tab === 'settings') setShowAccountModal(true);
           }}
           activeSafetyPillar={safetyPillar}
           onSelectSafetyPillar={(pillar) => {
@@ -979,6 +1048,7 @@ export default function ParentDashboard() {
           }}
           unreadChatCount={unreadEduChartCount}
           onOpenIdPass={() => setShowIdPassModal(true)}
+          onOpenAccountSettings={() => setShowAccountModal(true)}
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
           schoolInfo={currentSchool}
@@ -998,6 +1068,7 @@ export default function ParentDashboard() {
               setActiveTab('safety');
             }
             if (tab === 'migoai') setShowMigoAI(true);
+            if (tab === 'settings') setShowAccountModal(true);
           }}
           activeSafetyPillar={safetyPillar}
           onSelectSafetyPillar={(pillar) => {
@@ -1006,6 +1077,7 @@ export default function ParentDashboard() {
           }}
           unreadChatCount={unreadEduChartCount}
           onOpenIdPass={() => setShowIdPassModal(true)}
+          onOpenAccountSettings={() => setShowAccountModal(true)}
           isMobileDrawer={true}
           onCloseMobileDrawer={() => setIsMobileSidebarOpen(false)}
           schoolInfo={currentSchool}
@@ -1050,7 +1122,7 @@ export default function ParentDashboard() {
             </div>
           ) : activeTab === 'notices' ? (
             <div className="max-w-[1600px] mx-auto space-y-5">
-              <SchoolNoticesInboxView role="parents" />
+              <SchoolNoticesInboxView role="parents" schoolId={currentSchool?.id || schoolInfo?.id || ''} />
             </div>
           ) : activeTab === 'safety' || activeTab === 'edrive' ? (
             <div className="max-w-[1600px] mx-auto space-y-5">
@@ -1082,6 +1154,38 @@ export default function ParentDashboard() {
                 onBalanceUpdated={(newBal) => setWalletBalance(newBal)}
                 openFundOnMount={showWalletModal}
               />
+            </div>
+          ) : activeTab === 'settings' ? (
+            <div className="max-w-3xl mx-auto space-y-6">
+              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs space-y-6">
+                <div className="flex items-center gap-3.5 pb-5 border-b border-slate-100">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-black shrink-0">
+                    <Settings size={24} />
+                  </div>
+                  <div>
+                    <h1 className="text-xl font-black text-slate-900 tracking-tight">Account Settings</h1>
+                    <p className="text-xs text-slate-500 font-medium mt-0.5">
+                      Manage your personal profile, email, phone number, login credentials, and security preferences.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-8">
+                  <div>
+                    <ProfileSettingsCard
+                      onSuccess={() => {
+                        const s = getSession();
+                        if (s?.full_name) setUserName(s.full_name);
+                        if (s?.photo_url || (s as any)?.avatar_url) setUserPhotoUrl(s?.photo_url || (s as any)?.avatar_url);
+                      }}
+                    />
+                  </div>
+
+                  <div className="pt-6 border-t border-slate-100">
+                    <AccountSettingsCard />
+                  </div>
+                </div>
+              </div>
             </div>
           ) : activeTab === 'children' || activeTab === 'pin_house' ? (
             <div className="max-w-[1600px] mx-auto space-y-6">
@@ -1145,7 +1249,13 @@ export default function ParentDashboard() {
               <div className="lg:col-span-9 space-y-5 min-w-0">
                 
                 {/* OFFICIAL SCHOOL NOTICES & PUBLIC HOLIDAY ADVISORIES */}
-                <SchoolNoticeBanner role="parents" />
+                <SchoolNoticeBanner
+                  role="parents"
+                  schoolId={currentSchool?.id || schoolInfo?.id || ''}
+                  readNoticeIds={readNoticeIds}
+                  onDismissNotice={markNoticeRead}
+                  onDismissAll={markAllNoticesRead}
+                />
 
                 {/* PROMINENT CHILD HOUSE LOCATION PINNING CARD */}
                 <div className="bg-gradient-to-r from-teal-900 via-[#0d2830] to-slate-900 rounded-3xl p-5 sm:p-6 text-white border border-teal-500/30 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -1317,6 +1427,7 @@ export default function ParentDashboard() {
                     announcements={schoolAnnouncements}
                     readNoticeIds={readNoticeIds}
                     onViewAll={() => setActiveTab('notices')}
+                    onMarkAllRead={markAllNoticesRead}
                     onSelectAnnouncement={(item) => {
                       markNoticeRead(item.id);
                       setSelectedAnnouncementForModal(item);

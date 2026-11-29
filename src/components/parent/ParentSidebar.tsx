@@ -60,6 +60,7 @@ interface ParentSidebarProps {
   unreadChatCount?: number;
   unreadNoticesCount?: number;
   onOpenIdPass?: () => void;
+  onOpenAccountSettings?: () => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
   isMobileDrawer?: boolean;
@@ -80,6 +81,7 @@ export default function ParentSidebar({
   unreadChatCount = 0,
   unreadNoticesCount = 1,
   onOpenIdPass,
+  onOpenAccountSettings,
   isCollapsed = false,
   onToggleCollapse,
   isMobileDrawer = false,
@@ -150,11 +152,10 @@ export default function ParentSidebar({
       if (isMobileDrawer && onCloseMobileDrawer) onCloseMobileDrawer();
       return;
     }
-    if (id === 'wallet') {
-      toast.info(`${label} is currently undergoing development`, {
-        description: 'Stay tuned! Full functionality will be available in the upcoming release.',
-        duration: 4000,
-      });
+    if (id === 'settings') {
+      if (onOpenAccountSettings) onOpenAccountSettings();
+      setActiveTab('settings');
+      if (isMobileDrawer && onCloseMobileDrawer) onCloseMobileDrawer();
       return;
     }
     if (id === 'safety') {

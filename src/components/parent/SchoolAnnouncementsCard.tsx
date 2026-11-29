@@ -17,6 +17,7 @@ interface SchoolAnnouncementsCardProps {
   readNoticeIds?: string[];
   onViewAll?: () => void;
   onSelectAnnouncement?: (item: AnnouncementItem) => void;
+  onMarkAllRead?: () => void;
 }
 
 export default function SchoolAnnouncementsCard({
@@ -24,6 +25,7 @@ export default function SchoolAnnouncementsCard({
   readNoticeIds = [],
   onViewAll,
   onSelectAnnouncement,
+  onMarkAllRead,
 }: SchoolAnnouncementsCardProps) {
   const getTagBadgeClass = (color: string) => {
     switch (color) {
@@ -39,6 +41,7 @@ export default function SchoolAnnouncementsCard({
   };
 
   const isRead = (id: string) => readNoticeIds.includes(id);
+  const unreadCount = announcements.filter((a) => !isRead(a.id)).length;
 
   return (
     <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs hover:shadow-md transition-all">
@@ -48,20 +51,36 @@ export default function SchoolAnnouncementsCard({
           <h2 className="text-sm font-extrabold text-slate-900 tracking-tight">
             School Announcements
           </h2>
-          {announcements.some((a) => !isRead(a.id)) && (
+          {unreadCount > 0 ? (
             <span className="text-[9px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full flex items-center gap-1 animate-pulse">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-              New
+              {unreadCount} New
             </span>
-          )}
+          ) : announcements.length > 0 ? (
+            <span className="text-[9px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full flex items-center gap-1">
+              <CheckCheck size={11} className="text-emerald-600" />
+              All read
+            </span>
+          ) : null}
         </div>
-        <button
-          type="button"
-          onClick={onViewAll}
-          className="text-xs font-bold text-emerald-600 hover:text-emerald-700 transition-colors cursor-pointer"
-        >
-          View All
-        </button>
+        <div className="flex items-center gap-2">
+          {unreadCount > 0 && onMarkAllRead && (
+            <button
+              type="button"
+              onClick={onMarkAllRead}
+              className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 underline transition-colors cursor-pointer"
+            >
+              Mark all read
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onViewAll}
+            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 transition-colors cursor-pointer"
+          >
+            View All
+          </button>
+        </div>
       </div>
 
       {/* Announcements List */}

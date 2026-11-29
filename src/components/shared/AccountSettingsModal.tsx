@@ -15,7 +15,7 @@ export function AccountSettingsModal({ onClose }: AccountSettingsModalProps) {
   const [activeTab, setActiveTab] = useState<Tab>('profile');
 
   return (
-    <div className="fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md relative max-h-[90vh] overflow-y-auto">
         {/* ── Header ─────────────────────────────────────────────────── */}
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-gray-100">

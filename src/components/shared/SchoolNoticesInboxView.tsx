@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { formatTimeLagos } from '@/lib/utils/time';
 import { toast } from 'sonner';
+import { getSession } from '@/lib/api';
 
 interface SchoolNoticesInboxViewProps {
   role?: string;
@@ -83,14 +84,61 @@ export default function SchoolNoticesInboxView({
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [showUnreadOnly, setShowUnreadOnly] = useState(false);
   const [readIds, setReadIds] = useState<string[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Restore persistent read notice IDs on mount
+  useEffect(() => {
+    try {
+      const allRead = new Set<string>();
+      const sess = getSession();
+      if (sess?.user_id) {
+        const userSaved = localStorage.getItem(`eduride_read_notices_${sess.user_id}`);
+        if (userSaved) {
+          try { JSON.parse(userSaved).forEach((id: string) => allRead.add(id)); } catch {}
+        }
+      }
+      const storageKey = `eduride_read_notices_${role}_${schoolId || 'all'}`;
+      const savedRole = localStorage.getItem(storageKey);
+      if (savedRole) {
+        try { JSON.parse(savedRole).forEach((id: string) => allRead.add(id)); } catch {}
+      }
+      const allRoleSaved = localStorage.getItem(`eduride_read_notices_${role}_all`);
+      if (allRoleSaved) {
+        try { JSON.parse(allRoleSaved).forEach((id: string) => allRead.add(id)); } catch {}
+      }
+      const globalSaved = localStorage.getItem('eduride_read_notices_global');
+      if (globalSaved) {
+        try { JSON.parse(globalSaved).forEach((id: string) => allRead.add(id)); } catch {}
+      }
+
+      setReadIds(Array.from(allRead));
+    } catch {
+      // ignore
+    }
+  }, [role, schoolId]);
 
   useEffect(() => {
     fetchNotices(true);
     const interval = setInterval(() => fetchNotices(false), 8000);
     return () => clearInterval(interval);
   }, [role, schoolId]);
+
+  const persistReadIds = (newIds: string[]) => {
+    try {
+      const sess = getSession();
+      if (sess?.user_id) {
+        localStorage.setItem(`eduride_read_notices_${sess.user_id}`, JSON.stringify(newIds));
+      }
+      const storageKey = `eduride_read_notices_${role}_${schoolId || 'all'}`;
+      localStorage.setItem(storageKey, JSON.stringify(newIds));
+      localStorage.setItem(`eduride_read_notices_${role}_all`, JSON.stringify(newIds));
+      localStorage.setItem('eduride_read_notices_global', JSON.stringify(newIds));
+    } catch {
+      // ignore
+    }
+  };
 
   const fetchNotices = async (showLoadingSpinner = false) => {
     if (showLoadingSpinner) setLoading(true);
@@ -116,19 +164,29 @@ export default function SchoolNoticesInboxView({
   };
 
   const toggleReadStatus = (id: string) => {
-    setReadIds((prev) =>
-      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
-    );
+    setReadIds((prev) => {
+      const updated = prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id];
+      persistReadIds(updated);
+      return updated;
+    });
   };
 
   const markAllRead = () => {
-    setReadIds(notices.map((n) => n.id));
+    const allIds = Array.from(new Set([...readIds, ...notices.map((n) => n.id)]));
+    setReadIds(allIds);
+    persistReadIds(allIds);
+    fetch('/api/notifications/inbox', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mark_all: true, school_id: schoolId }),
+    }).catch(() => {});
     toast.success('All school notices marked as read');
   };
 
   // Filtered notices
   const filteredNotices = useMemo(() => {
     return notices.filter((item) => {
+      if (showUnreadOnly && readIds.includes(item.id)) return false;
       const matchesCategory =
         selectedCategory === 'all' || item.category === selectedCategory;
       const q = searchQuery.toLowerCase().trim();
@@ -138,7 +196,7 @@ export default function SchoolNoticesInboxView({
         (item.message || '').toLowerCase().includes(q);
       return matchesCategory && matchesSearch;
     });
-  }, [notices, selectedCategory, searchQuery]);
+  }, [notices, selectedCategory, searchQuery, showUnreadOnly, readIds]);
 
   const unreadCount = notices.filter((n) => !readIds.includes(n.id)).length;
 
@@ -191,8 +249,11 @@ export default function SchoolNoticesInboxView({
         {/* Category Pills */}
         <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-none">
           <button
-            onClick={() => setSelectedCategory('all')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${selectedCategory === 'all'
+            onClick={() => {
+              setSelectedCategory('all');
+              setShowUnreadOnly(false);
+            }}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${selectedCategory === 'all' && !showUnreadOnly
               ? 'bg-slate-900 text-white shadow-sm'
               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
@@ -202,6 +263,22 @@ export default function SchoolNoticesInboxView({
             <span className="ml-1 px-1.5 py-0.5 rounded-full bg-white/20 text-[10px]">
               {notices.length}
             </span>
+          </button>
+
+          <button
+            onClick={() => setShowUnreadOnly(!showUnreadOnly)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${showUnreadOnly
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+              }`}
+          >
+            <Bell size={14} />
+            <span>Unread</span>
+            {unreadCount > 0 && (
+              <span className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] ${showUnreadOnly ? 'bg-white/20 text-white' : 'bg-emerald-200 text-emerald-800'}`}>
+                {unreadCount}
+              </span>
+            )}
           </button>
 
           {Object.entries(CATEGORY_MAP).map(([key, cfg]) => {

@@ -707,45 +707,48 @@ export default function ParentWalletView({
 
       {/* Fund Wallet Modal */}
       {showFundModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 space-y-5 animate-in fade-in zoom-in duration-200">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-black">
-                  <CreditCard className="w-4 h-4" />
+        <div className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-none">
+          <div className="bg-white rounded-2xl sm:rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl border border-slate-100 flex flex-col max-h-[92dvh] sm:max-h-[90vh] my-auto animate-in fade-in zoom-in-95 duration-200">
+            {/* Modal Header */}
+            <div className="shrink-0 flex items-center justify-between pb-2.5 sm:pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 sm:gap-2.5">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-black">
+                  <CreditCard className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 </div>
-                <h2 className="text-base font-extrabold text-slate-900">Fund Parent Wallet</h2>
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900">Fund Parent Wallet</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setShowFundModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+                className="p-1 sm:p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors"
+                aria-label="Close"
               >
                 ✕
               </button>
             </div>
 
-            <div className="space-y-4">
+            {/* Scrollable Content Body */}
+            <div className="flex-1 overflow-y-auto overscroll-contain py-2 pr-1 -mr-1 space-y-3 sm:space-y-3.5">
               {/* AGREED FEE & SCHOOL MONTH CAP HEADER */}
-              <div className="p-3 bg-emerald-50 rounded-2xl border border-emerald-200/80 space-y-1">
+              <div className="p-2.5 sm:p-3 bg-emerald-50 rounded-xl sm:rounded-2xl border border-emerald-200/80 space-y-1">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-extrabold text-slate-700">Agreed Daily Transit Fee:</span>
-                  <span className="font-mono font-black text-emerald-700 text-sm">
+                  <span className="font-mono font-black text-emerald-700 text-xs sm:text-sm">
                     ₦{dailyFee.toLocaleString()} / day
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5 border-t border-emerald-100">
-                  <span>Least Payment: <strong>₦{minPayment.toLocaleString()} (1 Day)</strong></span>
-                  <span>1 Month Limit: <strong>₦{maxMonthlyPayment.toLocaleString()} (20 Days)</strong></span>
+                <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-slate-500 pt-0.5 border-t border-emerald-100/80">
+                  <span>Least: <strong>₦{minPayment.toLocaleString()} (1d)</strong></span>
+                  <span>1 Mo Limit: <strong>₦{maxMonthlyPayment.toLocaleString()} (20d)</strong></span>
                 </div>
               </div>
 
               {/* PAYMENT PROGRESSION OPTIONS (1060, 2120, 3180, 4240, 5300, etc.) */}
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                <label className="text-[11px] sm:text-xs font-bold text-slate-700 block mb-1.5">
                   Select Days of Transit to Pay:
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
                   {quickDayMultiples.map((opt) => {
                     const isSelected = Number(customAmount || depositAmount) === opt.amount;
                     return (
@@ -757,16 +760,16 @@ export default function ParentWalletView({
                           setCustomAmount('');
                           setSelectedDays(opt.days);
                         }}
-                        className={`p-2.5 rounded-xl text-center border transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
+                        className={`p-2 sm:p-2.5 rounded-xl text-center border transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 active:scale-95 ${
                           isSelected
                             ? 'bg-emerald-600 text-white border-emerald-600 shadow-md ring-2 ring-emerald-400 font-black'
                             : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 font-bold'
                         }`}
                       >
-                        <span className={`text-[10px] ${isSelected ? 'text-emerald-100' : 'text-slate-500'}`}>
+                        <span className={`text-[10px] sm:text-[11px] leading-tight ${isSelected ? 'text-emerald-100' : 'text-slate-500'}`}>
                           {opt.label}
                         </span>
-                        <span className="font-mono text-xs">
+                        <span className="font-mono text-xs sm:text-sm font-black">
                           ₦{opt.amount.toLocaleString()}
                         </span>
                       </button>
@@ -776,12 +779,12 @@ export default function ParentWalletView({
               </div>
 
               {/* INTERACTIVE DAYS STEPPER */}
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-slate-700 block">Custom Days Selector:</span>
-                  <span className="text-[10px] text-slate-500">Choose between 1 and 20 school days</span>
+              <div className="p-2 sm:p-2.5 rounded-xl sm:rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-[11px] sm:text-xs font-bold text-slate-700 block truncate">Custom Days Selector:</span>
+                  <span className="text-[9px] sm:text-[10px] text-slate-500 block truncate">Choose 1 to 20 school days</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
@@ -790,11 +793,11 @@ export default function ParentWalletView({
                       setDepositAmount(String(next * dailyFee));
                       setCustomAmount('');
                     }}
-                    className="w-8 h-8 rounded-lg bg-white border border-slate-300 text-slate-700 font-black text-sm flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-white border border-slate-300 text-slate-700 font-black text-sm flex items-center justify-center hover:bg-slate-100 active:scale-95 cursor-pointer"
                   >
                     -
                   </button>
-                  <span className="font-mono font-black text-xs text-slate-900 w-12 text-center">
+                  <span className="font-mono font-black text-xs text-slate-900 w-11 sm:w-12 text-center">
                     {selectedDays} {selectedDays === 1 ? 'day' : 'days'}
                   </span>
                   <button
@@ -805,7 +808,7 @@ export default function ParentWalletView({
                       setDepositAmount(String(next * dailyFee));
                       setCustomAmount('');
                     }}
-                    className="w-8 h-8 rounded-lg bg-white border border-slate-300 text-slate-700 font-black text-sm flex items-center justify-center hover:bg-slate-100 cursor-pointer"
+                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-white border border-slate-300 text-slate-700 font-black text-sm flex items-center justify-center hover:bg-slate-100 active:scale-95 cursor-pointer"
                   >
                     +
                   </button>
@@ -814,8 +817,8 @@ export default function ParentWalletView({
 
               {/* CUSTOM AMOUNT WITH STRICT BOUNDS */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-bold text-slate-700">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] sm:text-xs font-bold text-slate-700">
                     Or Enter Exact Amount:
                   </label>
                   <span className="text-[10px] text-slate-400 font-mono">
@@ -823,7 +826,7 @@ export default function ParentWalletView({
                   </span>
                 </div>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-slate-400 text-sm">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-bold text-slate-400 text-sm">
                     ₦
                   </span>
                   <input
@@ -836,8 +839,8 @@ export default function ParentWalletView({
                       setCustomAmount(val);
                       if (val) setDepositAmount(val);
                     }}
-                    placeholder={`Enter amount (min ₦${minPayment.toLocaleString()}, max ₦${maxMonthlyPayment.toLocaleString()})`}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-8 pr-4 py-3 text-sm font-extrabold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all font-mono"
+                    placeholder={`e.g. ${dailyFee * 5}`}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-7 pr-3 py-2 sm:py-2.5 text-xs sm:text-sm font-extrabold text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all font-mono"
                   />
                 </div>
                 {Number(customAmount || depositAmount) > maxMonthlyPayment && (
@@ -852,28 +855,31 @@ export default function ParentWalletView({
                 )}
               </div>
 
-              <div className="p-3 bg-emerald-50/60 rounded-2xl border border-emerald-100 text-[11px] text-emerald-900 flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>
-                  Payments are processed via <strong>SeerBit CBN-Licensed Gateway</strong> with 256-bit encryption. Supports debit cards, USSD, and instant bank transfer.
+              <div className="p-2 sm:p-2.5 bg-emerald-50/60 rounded-xl border border-emerald-100 text-[10px] sm:text-[11px] text-emerald-900 flex items-center gap-2">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span className="leading-tight">
+                  Secured by <strong>SeerBit CBN-Licensed Gateway</strong> (Card, USSD & Bank Transfer).
                 </span>
               </div>
+            </div>
 
+            {/* Pinned Action Button */}
+            <div className="shrink-0 pt-2.5 sm:pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={handleStartDeposit}
                 disabled={isDepositing}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs py-3.5 rounded-xl shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-black text-xs sm:text-sm py-3 sm:py-3.5 rounded-xl shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {isDepositing ? (
                   <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <RefreshCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" />
                     <span>Connecting to SeerBit...</span>
                   </>
                 ) : (
                   <>
                     <span>Proceed to Pay ₦{Number(customAmount || depositAmount).toLocaleString()}</span>
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </>
                 )}
               </button>

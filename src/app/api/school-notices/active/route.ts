@@ -26,14 +26,14 @@ export async function GET(request: NextRequest) {
     const userEmail = session.email || sessAny.email || null;
 
     const supabase = getAdminClient();
+    const authorizedSchoolIds = new Set<string>();
 
-    // Fallback school_id resolution from session
-    if (!schoolId) {
-      schoolId = sessAny.primary_school_id || sessAny.school_id || sessAny.primary_school?.id || null;
-    }
+    if (sessAny.primary_school_id) authorizedSchoolIds.add(sessAny.primary_school_id);
+    if (sessAny.school_id) authorizedSchoolIds.add(sessAny.school_id);
+    if (sessAny.primary_school?.id) authorizedSchoolIds.add(sessAny.primary_school.id);
 
-    // Exhaustive multi-table school_id lookup if missing
-    if (!schoolId && (session.user_id || userEmail)) {
+    // Exhaustive multi-table school_id lookup to guarantee multi-tenant scoping
+    if (session.user_id || userEmail) {
       // 1. Check user_profiles
       let q = supabase.from('user_profiles').select('school_id, primary_school_id');
       if (session.user_id && userEmail) {
@@ -44,119 +44,150 @@ export async function GET(request: NextRequest) {
         q = q.eq('email', userEmail);
       }
       const { data: profile } = await q.limit(1).maybeSingle();
-      if (profile?.school_id || profile?.primary_school_id) {
-        schoolId = profile.school_id || profile.primary_school_id;
-      }
+      if (profile?.school_id) authorizedSchoolIds.add(profile.school_id);
+      if (profile?.primary_school_id) authorizedSchoolIds.add(profile.primary_school_id);
     }
 
-    if (!schoolId && (session.user_id || userEmail)) {
-      // 2. Check user_school_roles
-      const { data: roleRow } = await supabase
+    if (session.user_id) {
+      // 2. Check student_parents link (primary parent ↔ student ↔ school path)
+      const { data: parentLinks } = await supabase
+        .from('student_parents')
+        .select('student:students(school_id)')
+        .eq('parent_user_id', session.user_id);
+
+      if (parentLinks && parentLinks.length > 0) {
+        for (const pl of parentLinks) {
+          const studentObj = pl.student ? (Array.isArray(pl.student) ? pl.student[0] : pl.student) : null;
+          if (studentObj?.school_id) {
+            authorizedSchoolIds.add(studentObj.school_id);
+          }
+        }
+      }
+
+      // 3. Check legacy students.parent_id column
+      const { data: legacyStudents } = await supabase
+        .from('students')
+        .select('school_id')
+        .eq('parent_id', session.user_id);
+
+      if (legacyStudents && legacyStudents.length > 0) {
+        for (const st of legacyStudents) {
+          if (st.school_id) {
+            authorizedSchoolIds.add(st.school_id);
+          }
+        }
+      }
+
+      // 4. Check user_school_roles
+      const { data: roleRows } = await supabase
         .from('user_school_roles')
         .select('school_id')
         .eq('user_id', session.user_id)
-        .eq('is_active', true)
-        .limit(1)
-        .maybeSingle();
+        .eq('is_active', true);
 
-      if (roleRow?.school_id) {
-        schoolId = roleRow.school_id;
+      if (roleRows && roleRows.length > 0) {
+        for (const r of roleRows) {
+          if (r.school_id) authorizedSchoolIds.add(r.school_id);
+        }
       }
-    }
 
-    if (!schoolId && (session.user_id || userEmail)) {
-      // 3. Check staff_profiles by user_id OR email
-      let sq = supabase.from('staff_profiles').select('school_id');
-      if (session.user_id && userEmail) {
-        sq = sq.or(`user_id.eq.${session.user_id},email.eq.${userEmail}`);
-      } else if (session.user_id) {
-        sq = sq.eq('user_id', session.user_id);
-      } else if (userEmail) {
-        sq = sq.eq('email', userEmail);
-      }
-      const { data: staff } = await sq.limit(1).maybeSingle();
-      if (staff?.school_id) {
-        schoolId = staff.school_id;
-      }
-    }
-
-    if (!schoolId && (session.user_id || userEmail)) {
-      // 4. Check escort_applications by user_id OR email
-      let eq = supabase.from('escort_applications').select('school_id, primary_school_id');
-      if (session.user_id && userEmail) {
-        eq = eq.or(`user_id.eq.${session.user_id},email.eq.${userEmail}`);
-      } else if (session.user_id) {
-        eq = eq.eq('user_id', session.user_id);
-      } else if (userEmail) {
-        eq = eq.eq('email', userEmail);
-      }
-      const { data: escort } = await eq.limit(1).maybeSingle();
-      if (escort?.school_id || escort?.primary_school_id) {
-        schoolId = escort.school_id || escort.primary_school_id;
-      }
-    }
-
-    if (!schoolId && session.user_id) {
-      // 5. Check student_parents link (primary parent ↔ student path)
-      const { data: parentLink } = await supabase
-        .from('student_parents')
-        .select('student:students(school_id)')
-        .eq('parent_user_id', session.user_id)
-        .limit(1)
-        .maybeSingle();
-
-      const linkedStudent = parentLink?.student
-        ? (Array.isArray(parentLink.student) ? parentLink.student[0] : parentLink.student)
-        : null;
-      if (linkedStudent?.school_id) {
-        schoolId = linkedStudent.school_id;
-      }
-    }
-
-    if (!schoolId && session.user_id) {
-      // 6. Legacy students.parent_id column
-      const { data: st } = await supabase
-        .from('students')
+      // 5. Check staff_profiles
+      const { data: staff } = await supabase
+        .from('staff_profiles')
         .select('school_id')
-        .eq('parent_id', session.user_id)
+        .eq('user_id', session.user_id)
         .limit(1)
         .maybeSingle();
 
-      if (st?.school_id) {
-        schoolId = st.school_id;
-      }
+      if (staff?.school_id) authorizedSchoolIds.add(staff.school_id);
+
+      // 6. Check escort_applications
+      const { data: escort } = await supabase
+        .from('escort_applications')
+        .select('school_id, primary_school_id')
+        .eq('user_id', session.user_id)
+        .limit(1)
+        .maybeSingle();
+
+      if (escort?.school_id) authorizedSchoolIds.add(escort.school_id);
+      if (escort?.primary_school_id) authorizedSchoolIds.add(escort.primary_school_id);
     }
 
-    let notices: any[] = [];
+    const isSuperAdmin = sessAny.is_super_admin === true || userRole.includes('super_admin');
+
+    // Strict multi-tenant verification:
+    // If a specific school_id was requested by the client, ensure the user belongs to it (unless super_admin).
+    let targetSchoolIds: string[] = [];
 
     if (schoolId) {
-      const { data: schoolNotices, error } = await supabase
-        .from('school_notices')
-        .select('*')
-        .eq('school_id', schoolId)
-        .order('created_at', { ascending: false })
-        .limit(30);
-
-      if (!error && schoolNotices) {
-        notices = schoolNotices;
+      if (isSuperAdmin || authorizedSchoolIds.has(schoolId)) {
+        targetSchoolIds = [schoolId];
+      } else if (authorizedSchoolIds.size > 0) {
+        // Requested school not authorized for this user; restrict to their authorized schools
+        targetSchoolIds = Array.from(authorizedSchoolIds);
+      } else {
+        // User has no authorized schools; zero cross-school leakage
+        return NextResponse.json(
+          { success: true, school_id: null, notices: [] },
+          {
+            headers: {
+              'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+              'Pragma': 'no-cache',
+              'Expires': '0',
+            },
+          }
+        );
       }
+    } else {
+      targetSchoolIds = Array.from(authorizedSchoolIds);
     }
 
-    // Secondary fallback: if no notices found for schoolId, fetch top active broadcast notices
-    if (notices.length === 0) {
-      const { data: fallbackNotices } = await supabase
-        .from('school_notices')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(20);
-
-      if (fallbackNotices) {
-        notices = fallbackNotices;
-      }
+    // If user is not associated with any school, strictly return empty array
+    if (targetSchoolIds.length === 0 && !isSuperAdmin) {
+      return NextResponse.json(
+        { success: true, school_id: null, notices: [] },
+        {
+          headers: {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0',
+          },
+        }
+      );
     }
 
-    // Filter by target role matching
+    let noticesQuery = supabase
+      .from('school_notices')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    if (targetSchoolIds.length > 0) {
+      noticesQuery = noticesQuery.in('school_id', targetSchoolIds);
+    }
+
+    const { data: schoolNotices, error } = await noticesQuery;
+    let notices: any[] = [];
+    if (!error && schoolNotices) {
+      notices = schoolNotices;
+    }
+
+    // Filter by target role matching and freshness
     const filteredNotices = notices.filter((n: any) => {
+      // 1. Expiration check
+      if (n.expires_at) {
+        const expTime = new Date(n.expires_at).getTime();
+        if (!isNaN(expTime) && expTime < Date.now()) return false;
+      }
+
+      // 2. City pricing advisories are time-sensitive: expire after 14 days
+      if (n.category === 'pricing' && n.created_at) {
+        const createdTime = new Date(n.created_at).getTime();
+        if (!isNaN(createdTime) && (Date.now() - createdTime) > 14 * 24 * 60 * 60 * 1000) {
+          return false;
+        }
+      }
+
       let rawTargets = n.target_audiences || [];
       if (typeof rawTargets === 'string') {
         try {
@@ -196,7 +227,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        school_id: schoolId,
+        school_id: schoolId || targetSchoolIds[0] || null,
         notices: filteredNotices,
       },
       {

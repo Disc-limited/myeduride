@@ -82,9 +82,12 @@ export async function GET(request: NextRequest) {
               ((userRole.includes('gate') || userRole.includes('gatemanager')) && targets.includes('gate_officers'));
 
             if (isMatch) {
-              // Avoid duplicates
+              // Avoid duplicates with notices already dispatched to notifications table
               const exists = notificationsList.some(
-                (n) => n.title === sn.title || n.message === sn.message
+                (n) =>
+                  n.id === sn.id ||
+                  n.message === sn.message ||
+                  (n.title && sn.title && n.title.toLowerCase().includes(sn.title.toLowerCase()))
               );
               if (!exists) {
                 notificationsList.push({
