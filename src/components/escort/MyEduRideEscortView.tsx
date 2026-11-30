@@ -314,7 +314,7 @@ export default function MyEduRideEscortView({
   };
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0 w-full">
       {activeTab !== 'operations' && (
       <div className="bg-gradient-to-r from-[#0A1128] via-[#121E42] to-[#0A1128] rounded-3xl p-4 sm:p-5 text-white shadow-lg border border-white/10 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
@@ -376,23 +376,23 @@ export default function MyEduRideEscortView({
 
       {/* 2. DAILY TRIP COMMITMENT BANNER */}
       {isTripPending && (
-        <div className="p-4 sm:p-5 rounded-3xl bg-amber-50 border-2 border-amber-300 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
+        <div className="p-4 sm:p-5 rounded-3xl bg-amber-50 border-2 border-amber-300 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 min-w-0">
+          <div className="flex items-start gap-3 min-w-0 w-full">
             <div className="w-10 h-10 rounded-2xl bg-amber-200 text-amber-900 flex items-center justify-center shrink-0">
               <Clock size={20} />
             </div>
-            <div>
-              <h4 className="font-black text-amber-950 text-sm">
+            <div className="min-w-0 flex-1">
+              <h4 className="font-black text-amber-950 text-sm leading-snug">
                 Daily Trip Commitment Required for Today
               </h4>
-              <p className="text-xs text-amber-800 font-medium mt-0.5">
+              <p className="text-xs text-amber-800 font-medium mt-0.5 break-words">
                 Please confirm if you can cover your scheduled trips today ({displayRoster.length} students · {earningsSummary.formatted_total_daily_earnings} approved earnings).
                 If you cannot cover, report immediately so the City Manager can dispatch an emergency escort.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 pt-1 sm:pt-0">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0 pt-1 sm:pt-0">
             <button
               type="button"
               disabled={isSubmittingCommitment}

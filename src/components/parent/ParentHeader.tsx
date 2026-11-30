@@ -78,17 +78,18 @@ export default function ParentHeader({
     .join('');
 
   return (
-    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/70 px-3 sm:px-6 lg:px-8 py-2.5 transition-all">
-      <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-3 sm:gap-4">
+    <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/70 px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5 transition-all">
+      <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-2 sm:gap-4 min-w-0">
         
         {/* Left Section: Mobile Menu & Official School Campus Branding */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1 lg:flex-initial">
           {onToggleMobileSidebar && (
             <button
               type="button"
               onClick={onToggleMobileSidebar}
-              className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden transition-colors shrink-0"
+              className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden transition-colors shrink-0 min-h-[38px] min-w-[38px] flex items-center justify-center"
               title="Toggle Navigation Menu"
+              aria-label="Toggle Navigation Menu"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -96,8 +97,8 @@ export default function ParentHeader({
 
           {/* School Identity: Official Logo & School Name */}
           {schoolInfo?.name ? (
-            <div className="flex items-center gap-2 sm:gap-2.5 bg-gradient-to-r from-slate-50 via-emerald-50/30 to-slate-50 border border-slate-200/90 hover:border-emerald-300/80 px-2 sm:px-3 py-1 sm:py-1.5 rounded-2xl shadow-2xs transition-all group max-w-[200px] sm:max-w-xs md:max-w-sm">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center p-0.5 shrink-0 overflow-hidden ring-1 ring-slate-100">
+            <div className="flex items-center gap-2 sm:gap-2.5 bg-gradient-to-r from-slate-50 via-emerald-50/30 to-slate-50 border border-slate-200/90 hover:border-emerald-300/80 px-2 sm:px-3 py-1 sm:py-1.5 rounded-2xl shadow-2xs transition-all group min-w-0 max-w-full sm:max-w-xs md:max-w-sm">
+              <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center p-0.5 shrink-0 overflow-hidden ring-1 ring-slate-100">
                 {schoolLogoSrc && !logoFailed ? (
                   <img
                     src={schoolLogoSrc}
@@ -106,14 +107,14 @@ export default function ParentHeader({
                     onError={() => setLogoFailed(true)}
                   />
                 ) : (
-                  <div className="w-full h-full rounded-lg bg-emerald-700 text-white flex items-center justify-center font-black text-xs shadow-inner">
+                  <div className="w-full h-full rounded-md sm:rounded-lg bg-emerald-700 text-white flex items-center justify-center font-black text-[11px] sm:text-xs shadow-inner">
                     {schoolInitials || <Building2 className="w-4 h-4 text-white" />}
                   </div>
                 )}
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate tracking-tight leading-tight group-hover:text-emerald-700 transition-colors">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <p className="text-[11px] sm:text-sm font-extrabold text-slate-900 truncate tracking-tight leading-tight group-hover:text-emerald-700 transition-colors">
                     {schoolInfo.name}
                   </p>
                   <span className="hidden sm:inline-flex items-center gap-0.5 text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 shrink-0">
@@ -121,17 +122,17 @@ export default function ParentHeader({
                     School Platform
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-500 font-semibold truncate leading-none mt-0.5">
+                <p className="text-[9px] sm:text-[10px] text-slate-500 font-semibold truncate leading-none mt-0.5">
                   Official Parent Portal
                 </p>
               </div>
             </div>
           ) : (
-            <div className="lg:hidden flex items-center gap-2">
+            <div className="lg:hidden flex items-center gap-2 shrink-0">
               <img
                 src="/images/eduride_logo.png"
                 alt="MyEduRide Brand Logo"
-                className="h-8 w-auto object-contain"
+                className="h-7 sm:h-8 w-auto object-contain"
               />
             </div>
           )}
@@ -156,18 +157,18 @@ export default function ParentHeader({
         </div>
 
         {/* Right Section: Action Buttons & User Profile */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           {/* Notifications Bell with Red Badge */}
           <button
             type="button"
             onClick={onOpenNotifications}
-            className="relative p-2.5 rounded-2xl text-slate-600 hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200/60 group"
+            className="relative p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-slate-600 hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200/60 group"
             title={displayNotifCount > 0 ? `${displayNotifCount} Unread Notifications` : 'Notifications'}
             aria-label="Notifications"
           >
-            <Bell className="w-5 h-5 text-slate-700 group-hover:text-emerald-700 transition-colors" />
+            <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-slate-700 group-hover:text-emerald-700 transition-colors" />
             {displayNotifCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center px-1 shadow-md ring-2 ring-white animate-pulse">
+              <span className="absolute -top-0.5 -right-0.5 sm:-top-1 sm:-right-1 min-w-[18px] h-[18px] sm:min-w-[20px] sm:h-[20px] bg-red-500 text-white text-[9px] sm:text-[10px] font-black rounded-full flex items-center justify-center px-1 shadow-md ring-2 ring-white animate-pulse">
                 {displayNotifCount > 9 ? '9+' : displayNotifCount}
               </span>
             )}
@@ -177,13 +178,13 @@ export default function ParentHeader({
           <button
             type="button"
             onClick={onOpenChat}
-            className="relative p-2.5 rounded-2xl text-slate-600 hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200/60 group"
+            className="relative p-2 sm:p-2.5 rounded-xl sm:rounded-2xl text-slate-600 hover:bg-slate-100 transition-colors border border-transparent hover:border-slate-200/60 group"
             title={displayChatCount > 0 ? `${displayChatCount} Unread Chat Messages` : 'EduChat Messages'}
             aria-label="EduChat Messages"
           >
-            <MessageSquare className="w-5 h-5 text-slate-700 group-hover:text-emerald-700 transition-colors" />
+            <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5 text-slate-700 group-hover:text-emerald-700 transition-colors" />
             {displayChatCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[20px] h-[20px] bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 shadow-md ring-2 ring-white animate-pulse">
+              <span className="absolute -top-0.5 -right-0.5 sm:-top-1 sm:-right-1 min-w-[18px] h-[18px] sm:min-w-[20px] sm:h-[20px] bg-red-500 text-white text-[9px] font-black rounded-full flex items-center justify-center px-1 shadow-md ring-2 ring-white animate-pulse">
                 {displayChatCount > 9 ? '9+' : displayChatCount}
               </span>
             )}
@@ -205,10 +206,11 @@ export default function ParentHeader({
             <button
               type="button"
               onClick={onOpenIdPass}
-              className="flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-extrabold text-xs px-3 py-1.5 rounded-full transition-all shadow-2xs active:scale-95 cursor-pointer"
+              className="flex items-center gap-1 sm:gap-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-extrabold text-[11px] sm:text-xs px-2 sm:px-3 py-1.5 rounded-full transition-all shadow-2xs active:scale-95 cursor-pointer"
               title="View your official Parent Digital ID Pass for school gate entry, visits & student pickup"
+              aria-label="Gate Digital ID Pass"
             >
-              <CreditCard className="w-4 h-4 text-emerald-700" />
+              <CreditCard className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-700 shrink-0" />
               <span className="hidden sm:inline">Gate ID Pass</span>
               <span className="sm:hidden">ID</span>
             </button>
@@ -219,10 +221,11 @@ export default function ParentHeader({
             <button
               type="button"
               onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-              className="flex items-center gap-2.5 bg-slate-50 border border-slate-200/80 hover:bg-slate-100 p-1 pr-3 rounded-full transition-all hover:shadow-xs group"
+              className="flex items-center gap-1 sm:gap-2.5 bg-slate-50 border border-slate-200/80 hover:bg-slate-100 p-1 sm:pr-3 rounded-full transition-all hover:shadow-xs group"
+              aria-label="Account menu"
             >
               {/* Profile Image Circle */}
-              <div className="w-8 h-8 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs shadow-xs overflow-hidden border border-emerald-500/40 shrink-0">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-xs shadow-xs overflow-hidden border border-emerald-500/40 shrink-0">
                 <img
                   src={avatarImageSrc}
                   alt={userName || 'Parent Profile'}
@@ -239,7 +242,7 @@ export default function ParentHeader({
                 </p>
                 <p className="text-[10px] font-semibold text-slate-400 leading-none">Parent</p>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-colors" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-colors hidden sm:block" />
             </button>
 
             {/* Dropdown Menu */}

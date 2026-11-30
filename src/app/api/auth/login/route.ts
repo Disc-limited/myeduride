@@ -443,6 +443,7 @@ export async function POST(request: NextRequest) {
       try {
         const email = String(profile.email || '').toLowerCase().trim();
         const clauses = [
+          profile.id ? `id.eq.${profile.id}` : '',
           profile.id ? `user_id.eq.${profile.id}` : '',
           email.includes('@') ? `email.eq.${email}` : '',
         ].filter(Boolean);
@@ -450,7 +451,7 @@ export async function POST(request: NextRequest) {
         const { data: escortRows } = clauses.length
           ? await supabase
               .from('escort_applications')
-              .select('id, user_id, email, full_name, username, escort_code, status, school_id, application_data, created_at')
+              .select('id, user_id, email, full_name, escort_code, status, school_id, escort_type, application_data, created_at')
               .or(clauses.join(','))
               .order('created_at', { ascending: false })
               .limit(20)

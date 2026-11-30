@@ -477,7 +477,7 @@ export default function SchoolEscortDashboardPage() {
         </header>
 
         {/* MAIN CANVAS BODY */}
-        <main className="flex-1 p-3.5 sm:p-5 md:p-6 space-y-5 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 min-w-0 p-3 sm:p-5 md:p-6 space-y-4 sm:space-y-5 pb-28 lg:pb-8 max-w-7xl w-full mx-auto">
           {/* OFFICIAL SCHOOL NOTICES BANNER */}
           <SchoolNoticeBanner role="escorts" schoolId={liveDashboardData?.escort?.school_id || liveDashboardData?.escort?.primary_school_id || escortData?.school_id || escortData?.primary_school_id} className="mb-4" />
 
@@ -557,7 +557,10 @@ export default function SchoolEscortDashboardPage() {
         </main>
 
         {/* MOBILE BOTTOM NAVIGATION BAR */}
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#07132B]/95 backdrop-blur-md border-t border-slate-800/80 px-2 py-1.5 flex items-center justify-around shadow-2xl safe-area-inset-bottom">
+        <nav
+          aria-label="Mobile Navigation"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#07132B]/95 backdrop-blur-md border-t border-slate-800/80 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] flex items-center justify-around shadow-2xl"
+        >
           <button
             type="button"
             onClick={() => { setActiveNav('dashboard'); setSidebarOpen(false); }}

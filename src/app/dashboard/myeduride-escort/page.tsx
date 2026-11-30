@@ -61,6 +61,7 @@ export default function MyEduRideEscortDashboardPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showIdCardModal, setShowIdCardModal] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const [escortData, setEscortData] = useState<any>(null);
   const [liveDashboardData, setLiveDashboardData] = useState<any>(null);
@@ -252,7 +253,7 @@ export default function MyEduRideEscortDashboardPage() {
   ];
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-[#F4F6F9] font-sans text-slate-800 lg:flex-row">
+    <div className="relative flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-[#F4F6F9] font-sans text-slate-800 lg:flex-row">
       {/* MOBILE BACKDROP OVERLAY */}
       {sidebarOpen && (
         <div
@@ -296,10 +297,11 @@ export default function MyEduRideEscortDashboardPage() {
 
           {/* Quick Escort Profile Card on Mobile */}
           <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 lg:hidden">
-            {liveDashboardData?.escort?.photo || escortData?.photo ? (
+            {!avatarFailed && (photoSrc(liveDashboardData?.escort?.photo) || photoSrc(escortData?.photo)) ? (
               <img
-                src={liveDashboardData?.escort?.photo || escortData?.photo}
+                src={(photoSrc(liveDashboardData?.escort?.photo) || photoSrc(escortData?.photo)) as string}
                 alt="MyEduRide Escort"
+                onError={() => setAvatarFailed(true)}
                 className="h-10 w-10 shrink-0 rounded-xl border-2 border-emerald-500 object-cover"
               />
             ) : (
@@ -491,9 +493,10 @@ export default function MyEduRideEscortDashboardPage() {
                 title="Escort Account Settings"
                 aria-label="Account settings"
               >
-                {photoSrc(session?.avatar_url) ||
-                photoSrc(liveDashboardData?.escort?.photo) ||
-                photoSrc(escortData?.photo) ? (
+                {!avatarFailed &&
+                (photoSrc(session?.avatar_url) ||
+                  photoSrc(liveDashboardData?.escort?.photo) ||
+                  photoSrc(escortData?.photo)) ? (
                   <img
                     src={
                       (photoSrc(session?.avatar_url) ||
@@ -501,6 +504,7 @@ export default function MyEduRideEscortDashboardPage() {
                         photoSrc(escortData?.photo)) as string
                     }
                     alt=""
+                    onError={() => setAvatarFailed(true)}
                     className="h-10 w-10 rounded-full border-2 border-emerald-500 object-cover"
                   />
                 ) : (
@@ -562,7 +566,12 @@ export default function MyEduRideEscortDashboardPage() {
               </button>
               <button
                 type="button"
-                className="relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-700"
+                onClick={() => setActiveNav('city-manager')}
+                className={`relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl border ${
+                  activeNav === 'city-manager'
+                    ? 'border-emerald-600 bg-emerald-600 text-white'
+                    : 'border-slate-200 bg-slate-50 text-slate-700'
+                }`}
               >
                 <Bell size={16} />
                 <span className="text-[10px] font-bold">Alerts</span>
@@ -759,7 +768,7 @@ export default function MyEduRideEscortDashboardPage() {
         </header>
 
         {/* MAIN CANVAS BODY - Padded for mobile bottom bar */}
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 p-3.5 pb-24 sm:p-5 md:p-6 lg:pb-8">
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 space-y-4 p-3 pb-28 sm:space-y-5 sm:p-5 md:p-6 lg:pb-8">
           {activeNav === 'pricing' ? (
             <CityPricingReadOnlyPanel title="City Transport Pricing" />
           ) : (
@@ -777,7 +786,10 @@ export default function MyEduRideEscortDashboardPage() {
       </div>
 
       {/* MOBILE BOTTOM NAVIGATION BAR - Fixed, thumb-friendly app-like navigation */}
-      <nav className="safe-area-inset-bottom fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-slate-800/80 bg-[#0A1128]/95 px-2 py-1.5 shadow-2xl backdrop-blur-md lg:hidden">
+      <nav
+        aria-label="Mobile Navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-slate-800/80 bg-[#0A1128]/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] shadow-2xl backdrop-blur-md lg:hidden"
+      >
         <button
           type="button"
           onClick={() => {

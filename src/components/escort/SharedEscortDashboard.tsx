@@ -917,7 +917,7 @@ export default function SharedEscortDashboard({
   };
 
   return (
-    <div className="space-y-6 font-sans text-slate-800 text-xs">
+    <div className="space-y-5 sm:space-y-6 font-sans text-slate-800 text-xs min-w-0 w-full">
       {/* OFFICIAL SCHOOL NOTICES & PUBLIC HOLIDAY ADVISORIES */}
       <SchoolNoticeBanner role="escorts" schoolId={liveDashboardData?.escort?.school_id || liveDashboardData?.escort?.primary_school_id || escortData?.school_id || escortData?.primary_school_id} />
 
@@ -1051,7 +1051,7 @@ export default function SharedEscortDashboard({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         
         {/* Left: GIGO/MIGO AI Greeting Banner (8 Cols) */}
-        <div className="lg:col-span-8 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="lg:col-span-8 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="flex items-start md:items-center gap-3.5 min-w-0">
             {/* Robot Mascot Icon */}
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-white flex items-center justify-center shadow-md shrink-0 border border-emerald-300">
@@ -1120,7 +1120,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Right: TODAY'S TRIP SUMMARY Card (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               TODAY'S TRIP SUMMARY
@@ -1135,17 +1135,17 @@ export default function SharedEscortDashboard({
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-center divide-x divide-slate-100 pt-1">
-            <div>
-              <span className="text-2xl font-black text-slate-900 leading-tight block">{totalTrips}</span>
-              <span className="text-[10px] text-slate-500 font-semibold block uppercase tracking-wider">Total Trips</span>
+            <div className="min-w-0 px-1">
+              <span className="text-xl sm:text-2xl font-black text-slate-900 leading-tight block">{totalTrips}</span>
+              <span className="text-[10px] text-slate-500 font-semibold block uppercase tracking-wider truncate">Total Trips</span>
             </div>
-            <div>
-              <span className="text-2xl font-black text-slate-900 leading-tight block">{totalStudents}</span>
-              <span className="text-[10px] text-slate-500 font-semibold block uppercase tracking-wider">Students</span>
+            <div className="min-w-0 px-1">
+              <span className="text-xl sm:text-2xl font-black text-slate-900 leading-tight block">{totalStudents}</span>
+              <span className="text-[10px] text-slate-500 font-semibold block uppercase tracking-wider truncate">Students</span>
             </div>
-            <div>
-              <span className="text-2xl font-black text-slate-900 leading-tight block">{totalDistance}</span>
-              <span className="text-[10px] text-slate-500 font-semibold block uppercase tracking-wider">Total Distance</span>
+            <div className="min-w-0 px-1">
+              <span className="text-lg sm:text-2xl font-black text-slate-900 leading-tight block truncate">{totalDistance}</span>
+              <span className="text-[10px] text-slate-500 font-semibold block uppercase tracking-wider truncate">Distance</span>
             </div>
           </div>
         </div>
@@ -1342,7 +1342,7 @@ export default function SharedEscortDashboard({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
         
         {/* Card 1: MORNING PICKUP LIST (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
@@ -1498,7 +1498,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Card 2: DROPPED OFF LIST (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               DROPPED OFF LIST
@@ -1533,7 +1533,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Card 3: AFTERNOON PICKUP LIST (AT SCHOOL) (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               AFTERNOON PICKUP LIST{' '}
@@ -1604,7 +1604,7 @@ export default function SharedEscortDashboard({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
         
         {/* Card 1: GATE OFFICER RELEASE (Afternoon) (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               GATE OFFICER RELEASE <span className="text-[10px] text-purple-700 font-bold">(Afternoon)</span>
@@ -1640,7 +1640,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Card 2: TRIP CONTROL (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
             TRIP CONTROL
           </h4>
@@ -1713,7 +1713,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Card 3: TRIP JOURNEY (Afternoon) (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
             TRIP JOURNEY <span className="text-[10px] text-purple-700 font-bold">(Afternoon)</span>
           </h4>
@@ -1756,7 +1756,7 @@ export default function SharedEscortDashboard({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
         
         {/* Card 1: WALLET OVERVIEW (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               WALLET OVERVIEW
@@ -1805,7 +1805,7 @@ export default function SharedEscortDashboard({
           </div>
 
           {/* Quick Action Icons Grid */}
-          <div className="grid grid-cols-4 gap-2 text-center text-[10px] font-semibold text-slate-700 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[10px] font-semibold text-slate-700 pt-1">
             <button
               type="button"
               onClick={() => onNavChange?.('wallet')}
@@ -1845,7 +1845,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Card 2: SAVINGS & PROTECTION (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
             SAVINGS & PROTECTION
           </h4>
@@ -1896,7 +1896,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Card 3: QUICK STATISTICS (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               QUICK STATISTICS
@@ -1945,7 +1945,7 @@ export default function SharedEscortDashboard({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5">
         
         {/* Card 1: COMMUNICATIONS (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               COMMUNICATIONS
@@ -1999,7 +1999,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Card 2: ANNOUNCEMENTS (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               ANNOUNCEMENTS
@@ -2035,7 +2035,7 @@ export default function SharedEscortDashboard({
         </div>
 
         {/* Card 3: TODAY'S DESTINATIONS (4 Cols) */}
-        <div className="lg:col-span-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
+        <div className="lg:col-span-4 min-w-0 bg-white rounded-2xl p-4 shadow-sm border border-slate-200/90 space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h4 className="font-extrabold text-slate-900 text-xs uppercase tracking-wider">
               TODAY'S DESTINATIONS

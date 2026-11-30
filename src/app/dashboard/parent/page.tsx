@@ -567,12 +567,17 @@ export default function ParentDashboard() {
             })
             .catch(() => {});
         }
-        fetch(`/api/school-notices/active?user_role=parents&school_id=${encodeURIComponent(schoolId)}`, {
+        fetch(`/api/school-notices/active?include_read=true&user_role=parents&school_id=${encodeURIComponent(schoolId)}`, {
           credentials: 'include',
           cache: 'no-store',
         })
-          .then((res) => (res.ok ? res.json() : { notices: [] }))
-          .then((payload) => setSchoolAnnouncements(mapSchoolNotices(payload?.notices || [])))
+          .then((res) => (res.ok ? res.json() : { notices: [], read_notice_ids: [] }))
+          .then((payload) => {
+            setSchoolAnnouncements(mapSchoolNotices(payload?.notices || []));
+            if (Array.isArray(payload?.read_notice_ids) && payload.read_notice_ids.length > 0) {
+              setReadNoticeIds((prev) => Array.from(new Set([...prev, ...payload.read_notice_ids])));
+            }
+          })
           .catch(() => setSchoolAnnouncements([]));
 
         fetch(`/api/schools/calendar?school_id=${encodeURIComponent(schoolId)}`, {
@@ -886,10 +891,19 @@ export default function ParentDashboard() {
       }
       return updated;
     });
+    fetch('/api/school-notices/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ notice_ids: [noticeId] }),
+    }).catch(() => {});
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('eduride:notices-read', { detail: { ids: [noticeId] } }));
+    }
   };
 
   const markAllNoticesRead = () => {
-    const allNoticeIds = (schoolAnnouncements || []).map((a: any) => a.id);
+    const allNoticeIds = (schoolAnnouncements || []).map((a: any) => a.id).filter(Boolean);
     setReadNoticeIds((prev) => {
       const updated = Array.from(new Set([...prev, ...allNoticeIds]));
       try {
@@ -908,6 +922,17 @@ export default function ParentDashboard() {
       }
       return updated;
     });
+    if (allNoticeIds.length > 0) {
+      fetch('/api/school-notices/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ notice_ids: allNoticeIds }),
+      }).catch(() => {});
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('eduride:notices-read', { detail: { ids: allNoticeIds } }));
+      }
+    }
     fetch('/api/notifications/inbox', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -1025,7 +1050,7 @@ export default function ParentDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50/80 text-slate-900 flex font-sans selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50/80 text-slate-900 flex font-sans selection:bg-emerald-500 selection:text-white">
       {/* Sticky Left Sidebar Navigation (Stretches Full Height h-screen) */}
       <div className="hidden lg:block">
         <ParentSidebar
@@ -1103,7 +1128,7 @@ export default function ParentDashboard() {
           schoolInfo={currentSchool}
         />
         {/* Main Content Dashboard - EXACT 9-COL / 3-COL STRUCTURE */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-6 pb-24 lg:pb-6 overflow-y-auto">
+        <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 pb-24 lg:pb-6 overflow-y-auto">
           {activeTab === 'live' ? (
             <div className="max-w-[1600px] mx-auto space-y-5">
               <ParentLiveMovementView

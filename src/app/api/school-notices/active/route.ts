@@ -172,63 +172,94 @@ export async function GET(request: NextRequest) {
       notices = schoolNotices;
     }
 
-    // Filter by target role matching and freshness
-    const filteredNotices = notices.filter((n: any) => {
-      // 1. Expiration check
-      if (n.expires_at) {
-        const expTime = new Date(n.expires_at).getTime();
-        if (!isNaN(expTime) && expTime < Date.now()) return false;
-      }
+    const includeRead = searchParams.get('include_read') === 'true';
 
-      // 2. City pricing advisories are time-sensitive: expire after 14 days
-      if (n.category === 'pricing' && n.created_at) {
-        const createdTime = new Date(n.created_at).getTime();
-        if (!isNaN(createdTime) && (Date.now() - createdTime) > 14 * 24 * 60 * 60 * 1000) {
+    // Fetch persistent per-user read/dismissed notice IDs from DB
+    const readNoticeIdSet = new Set<string>();
+    if (session.user_id) {
+      try {
+        const { data: readRows } = await supabase
+          .from('school_notice_reads')
+          .select('notice_id')
+          .eq('user_id', session.user_id);
+        if (Array.isArray(readRows)) {
+          for (const r of readRows) {
+            if (r?.notice_id) readNoticeIdSet.add(String(r.notice_id));
+          }
+        }
+      } catch (readErr) {
+        console.warn('[GET /api/school-notices/active] school_notice_reads lookup notice:', readErr);
+      }
+    }
+
+    // Filter by target role matching, freshness, and server-side read/dismissed state
+    const filteredNotices = notices
+      .filter((n: any) => {
+        // 0. Exclude already read/dismissed notices unless caller explicitly requests full inbox archive
+        if (!includeRead && readNoticeIdSet.has(String(n.id))) {
           return false;
         }
-      }
 
-      let rawTargets = n.target_audiences || [];
-      if (typeof rawTargets === 'string') {
-        try {
-          rawTargets = JSON.parse(rawTargets);
-        } catch {
-          rawTargets = rawTargets.split(',').map((s: string) => s.trim());
+        // 1. Expiration check
+        if (n.expires_at) {
+          const expTime = new Date(n.expires_at).getTime();
+          if (!isNaN(expTime) && expTime < Date.now()) return false;
         }
-      }
-      if (!Array.isArray(rawTargets)) {
-        rawTargets = [String(rawTargets)];
-      }
 
-      const targets = rawTargets.map((t: any) => String(t).toLowerCase().trim());
+        // 2. City pricing advisories are time-sensitive: expire after 14 days
+        if (n.category === 'pricing' && n.created_at) {
+          const createdTime = new Date(n.created_at).getTime();
+          if (!isNaN(createdTime) && (Date.now() - createdTime) > 14 * 24 * 60 * 60 * 1000) {
+            return false;
+          }
+        }
 
-      if (targets.length === 0 || targets.includes('all')) return true;
-      if (!userRole) return true;
+        let rawTargets = n.target_audiences || [];
+        if (typeof rawTargets === 'string') {
+          try {
+            rawTargets = JSON.parse(rawTargets);
+          } catch {
+            rawTargets = rawTargets.split(',').map((s: string) => s.trim());
+          }
+        }
+        if (!Array.isArray(rawTargets)) {
+          rawTargets = [String(rawTargets)];
+        }
 
-      const normRole = userRole.toLowerCase().trim();
+        const targets = rawTargets.map((t: any) => String(t).toLowerCase().trim());
 
-      const isParent = normRole.includes('parent') || normRole.includes('guardian');
-      const isStudent = normRole.includes('student');
-      const isTeacher = normRole.includes('teacher') || normRole.includes('staff') || normRole.includes('instructor') || normRole.includes('admin');
-      const isEscort = normRole.includes('escort') || normRole.includes('driver');
-      const isGate = normRole.includes('gate') || normRole.includes('gatemanager') || normRole.includes('security');
-      const isCityManager = normRole.includes('city') || normRole.includes('manager');
+        if (targets.length === 0 || targets.includes('all')) return true;
+        if (!userRole) return true;
 
-      if (isParent && (targets.includes('parents') || targets.includes('parent'))) return true;
-      if (isStudent && (targets.includes('students') || targets.includes('student'))) return true;
-      if (isTeacher && (targets.includes('teachers') || targets.includes('teacher') || targets.includes('staff'))) return true;
-      if (isEscort && (targets.includes('escorts') || targets.includes('escort'))) return true;
-      if (isGate && (targets.includes('gate_officers') || targets.includes('gate_officer') || targets.includes('gate'))) return true;
-      if (isCityManager && (targets.includes('city_managers') || targets.includes('city_manager') || targets.includes('city'))) return true;
+        const normRole = userRole.toLowerCase().trim();
 
-      return false;
-    });
+        const isParent = normRole.includes('parent') || normRole.includes('guardian');
+        const isStudent = normRole.includes('student');
+        const isTeacher = normRole.includes('teacher') || normRole.includes('staff') || normRole.includes('instructor') || normRole.includes('admin');
+        const isEscort = normRole.includes('escort') || normRole.includes('driver');
+        const isGate = normRole.includes('gate') || normRole.includes('gatemanager') || normRole.includes('security');
+        const isCityManager = normRole.includes('city') || normRole.includes('manager');
+
+        if (isParent && (targets.includes('parents') || targets.includes('parent'))) return true;
+        if (isStudent && (targets.includes('students') || targets.includes('student'))) return true;
+        if (isTeacher && (targets.includes('teachers') || targets.includes('teacher') || targets.includes('staff'))) return true;
+        if (isEscort && (targets.includes('escorts') || targets.includes('escort'))) return true;
+        if (isGate && (targets.includes('gate_officers') || targets.includes('gate_officer') || targets.includes('gate'))) return true;
+        if (isCityManager && (targets.includes('city_managers') || targets.includes('city_manager') || targets.includes('city'))) return true;
+
+        return false;
+      })
+      .map((n: any) => ({
+        ...n,
+        is_read: readNoticeIdSet.has(String(n.id)),
+      }));
 
     return NextResponse.json(
       {
         success: true,
         school_id: schoolId || targetSchoolIds[0] || null,
         notices: filteredNotices,
+        read_notice_ids: Array.from(readNoticeIdSet),
       },
       {
         headers: {

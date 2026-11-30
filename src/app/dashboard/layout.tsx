@@ -100,6 +100,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const hasCustomHeader = [
     '/dashboard/city-manager',
     '/dashboard/escort',
+    '/dashboard/myeduride-escort',
     '/dashboard/school-admin',
     '/dashboard/super-admin',
     '/dashboard/staff',

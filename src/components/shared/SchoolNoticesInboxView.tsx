@@ -143,12 +143,15 @@ export default function SchoolNoticesInboxView({
   const fetchNotices = async (showLoadingSpinner = false) => {
     if (showLoadingSpinner) setLoading(true);
     try {
-      const url = `/api/school-notices/active?user_role=${encodeURIComponent(role)}${schoolId ? `&school_id=${encodeURIComponent(schoolId)}` : ''
+      const url = `/api/school-notices/active?include_read=true&user_role=${encodeURIComponent(role)}${schoolId ? `&school_id=${encodeURIComponent(schoolId)}` : ''
         }&_t=${Date.now()}`;
       const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
       const data = await res.json();
       if (res.ok && data.notices) {
         setNotices(data.notices);
+        if (Array.isArray(data.read_notice_ids) && data.read_notice_ids.length > 0) {
+          setReadIds((prev) => Array.from(new Set([...prev, ...data.read_notice_ids])));
+        }
       }
     } catch (err) {
       console.warn('[SchoolNoticesInboxView] fetch error:', err);
@@ -165,16 +168,40 @@ export default function SchoolNoticesInboxView({
 
   const toggleReadStatus = (id: string) => {
     setReadIds((prev) => {
-      const updated = prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id];
+      const isCurrentlyRead = prev.includes(id);
+      const updated = isCurrentlyRead ? prev.filter((i) => i !== id) : [...prev, id];
       persistReadIds(updated);
+      if (!isCurrentlyRead) {
+        fetch('/api/school-notices/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ notice_ids: [id] }),
+        }).catch(() => {});
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('eduride:notices-read', { detail: { ids: [id] } }));
+        }
+      }
       return updated;
     });
   };
 
   const markAllRead = () => {
-    const allIds = Array.from(new Set([...readIds, ...notices.map((n) => n.id)]));
+    const noticeIds = notices.map((n) => n.id).filter(Boolean);
+    const allIds = Array.from(new Set([...readIds, ...noticeIds]));
     setReadIds(allIds);
     persistReadIds(allIds);
+    if (noticeIds.length > 0) {
+      fetch('/api/school-notices/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ notice_ids: noticeIds }),
+      }).catch(() => {});
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('eduride:notices-read', { detail: { ids: noticeIds } }));
+      }
+    }
     fetch('/api/notifications/inbox', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
