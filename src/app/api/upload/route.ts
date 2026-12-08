@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminClient } from '@/lib/supabase/admin';
 import { getSessionFromRequest } from '@/lib/session';
+import { getS3Config, s3PutObject } from '@/lib/storage/s3';
 
 export async function POST(request: NextRequest) {
   try {
@@ -21,10 +22,21 @@ export async function POST(request: NextRequest) {
     const ext = safeName.includes('.') ? '' : '.jpg';
     const storagePath = `${folder}/${Date.now()}_${safeName}${ext}`;
 
-    const supabase = getAdminClient();
     const buffer = Buffer.from(await file.arrayBuffer());
     const contentType = file.type || 'application/octet-stream';
 
+    // Prefer PipeOps S3-compatible Object Store when configured
+    if (getS3Config()) {
+      const { publicUrl } = await s3PutObject(storagePath, buffer, contentType);
+      return NextResponse.json({
+        success: true,
+        path: storagePath,
+        url: publicUrl,
+        preview_url: `/api/photo?path=${encodeURIComponent(storagePath)}`,
+      });
+    }
+
+    const supabase = getAdminClient();
     const { error } = await supabase.storage
       .from('photos')
       .upload(storagePath, buffer, { contentType, upsert: true });

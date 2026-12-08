@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminClient } from '@/lib/supabase/admin';
+import { getS3Config, s3GetObject } from '@/lib/storage/s3';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -70,6 +71,30 @@ export async function GET(request: NextRequest) {
     if (!hasKnownFolder) {
       for (const folder of knownFolders) {
         candidates.add(`${folder}/${cleanPath}`);
+      }
+    }
+
+    // 1. Try PipeOps S3-compatible Object Store first when configured
+    if (getS3Config()) {
+      for (const candidate of candidates) {
+        try {
+          const obj = await s3GetObject(candidate);
+          if (obj && obj.buffer.length > 0) {
+            const contentType =
+              obj.contentType && obj.contentType.startsWith('image/')
+                ? obj.contentType
+                : contentTypeForPath(candidate);
+            return new NextResponse(new Uint8Array(obj.buffer), {
+              status: 200,
+              headers: {
+                'Content-Type': contentType,
+                'Cache-Control': 'public, max-age=3600, s-maxage=86400',
+              },
+            });
+          }
+        } catch {
+          // fall through to next candidate / Supabase fallback
+        }
       }
     }
 

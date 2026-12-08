@@ -75,17 +75,26 @@ export function photoSrc(url: string | null | undefined): string | null {
   // 3. Local app static assets (e.g. /images/default-avatar.png) render directly
   if (trimmed.startsWith('/')) return trimmed;
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://fdcfirbpdmzrfymsixsi.supabase.co';
+  const storageCdnUrl = (process.env.NEXT_PUBLIC_STORAGE_CDN_URL || '').trim().replace(/\/+$/, '');
+  const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://fdcfirbpdmzrfymsixsi.supabase.co').replace(/\/+$/, '');
+
+  const buildPublicObjectUrl = (cleanPath: string, query?: string) => {
+    const suffix = query ? `?${query}` : '';
+    if (storageCdnUrl) {
+      return `${storageCdnUrl}/${cleanPath}${suffix}`;
+    }
+    return `${supabaseUrl}/storage/v1/object/public/photos/${cleanPath}${suffix}`;
+  };
 
   // 4. Check if it's an external HTTP/HTTPS URL
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    // Check if it's a Supabase storage URL that can be normalized to direct public URL
+    // Check if it's a Supabase storage URL that can be normalized to our active CDN / storage URL
     const storagePath = extractStoragePath(trimmed);
     if (storagePath) {
       const cleanPath = storagePath.replace(/^photos\//i, '');
-      return `${supabaseUrl}/storage/v1/object/public/photos/${cleanPath}`;
+      return buildPublicObjectUrl(cleanPath);
     }
-    // Pure external image URL (Unsplash, Google Avatar, Cloudinary, etc.)
+    // Pure external image URL (PipeOps CDN, Unsplash, Google Avatar, Cloudinary, etc.)
     return trimmed;
   }
 
@@ -94,7 +103,7 @@ export function photoSrc(url: string | null | undefined): string | null {
   const storagePath = extractStoragePath(basePath) || basePath.replace(/^[/\\]+/, '');
   const cleanPath = storagePath.replace(/^photos\//i, '');
 
-  return `${supabaseUrl}/storage/v1/object/public/photos/${cleanPath}${query ? `?${query}` : ''}`;
+  return buildPublicObjectUrl(cleanPath, query);
 }
 
 /**
