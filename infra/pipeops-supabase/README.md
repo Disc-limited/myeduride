@@ -6,16 +6,11 @@ This lightweight stack puts **PostgREST**, **GoTrue Auth**, **Realtime**, and an
 
 ---
 
-## Step 1: Sync Internal DB Role Passwords on `Black Darkness`
-Open **PipeOps → AddOns → `Black Darkness` → Terminal** and run this once (replace `<POSTGRES_PASSWORD>` with the `POSTGRES_PASSWORD` from `Black Darkness → Settings → Environment Variables`):
+## Step 1: Create the `_realtime` Schema on `Black Darkness`
+Open **PipeOps → AddOns → `Black Darkness` → Terminal** and run this once:
 
 ```bash
-psql -U postgres -d postgres -c "
-ALTER ROLE authenticator WITH LOGIN PASSWORD '<POSTGRES_PASSWORD>';
-ALTER ROLE supabase_auth_admin WITH LOGIN PASSWORD '<POSTGRES_PASSWORD>';
-CREATE SCHEMA IF NOT EXISTS _realtime;
-GRANT ALL ON SCHEMA _realtime TO postgres;
-"
+psql -U postgres -d postgres -c "CREATE SCHEMA IF NOT EXISTS _realtime; GRANT ALL ON SCHEMA _realtime TO postgres;"
 ```
 
 ## Step 2: Generate Your Own `ANON_KEY` and `SERVICE_ROLE_KEY`
