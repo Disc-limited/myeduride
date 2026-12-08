@@ -27,7 +27,8 @@ GOTRUE_API_HOST="127.0.0.1" \
 GOTRUE_API_PORT="9999" \
 API_EXTERNAL_URL="${API_EXTERNAL_URL:-http://localhost:8000}" \
 GOTRUE_DB_DRIVER="postgres" \
-GOTRUE_DB_DATABASE_URL="${DB_URI}" \
+GOTRUE_DB_DATABASE_URL="${DB_URI}?search_path=auth" \
+GOTRUE_DB_NAMESPACE="auth" \
 GOTRUE_SITE_URL="${SITE_URL:-https://myedurideapp.abj.pipeops.app}" \
 GOTRUE_URI_ALLOW_LIST="${SITE_URL:-https://myedurideapp.abj.pipeops.app},http://localhost:3000" \
 GOTRUE_DISABLE_SIGNUP="false" \
