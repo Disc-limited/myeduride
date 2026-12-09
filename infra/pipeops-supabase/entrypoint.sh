@@ -47,6 +47,16 @@ GOTRUE_SMTP_ADMIN_EMAIL="${SENDER_EMAIL:-noreply@myeduride.com}" \
 GOTRUE_SMTP_SENDER_NAME="MyEduRide" \
 /usr/local/bin/gotrue &
 
+echo "[supabase-api] Configuring Nginx API Gateway (Realtime target: ${REALTIME_HOST:-eduride-realtime.void-pulse-production.svc.cluster.local}:${REALTIME_PORT:-4000})..."
+KUBE_DNS="$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf || echo '127.0.0.11')"
+REALTIME_HOST="${REALTIME_HOST:-eduride-realtime.void-pulse-production.svc.cluster.local}"
+REALTIME_PORT="${REALTIME_PORT:-4000}"
+sed -i \
+  -e "s|__KUBE_DNS__|${KUBE_DNS}|g" \
+  -e "s|__REALTIME_HOST__|${REALTIME_HOST}|g" \
+  -e "s|__REALTIME_PORT__|${REALTIME_PORT}|g" \
+  /etc/nginx/conf.d/default.conf
+
 echo "[supabase-api] Starting Nginx API Gateway on 0.0.0.0:8000..."
 exec nginx -g "daemon off;"
 
