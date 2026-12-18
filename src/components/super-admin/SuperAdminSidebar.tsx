@@ -80,6 +80,7 @@ const MAIN_NAV_ITEMS: SidebarItem[] = [
   { id: 'reports', label: 'Reports & Analytics', icon: BarChart3, href: '/dashboard/super-admin/reports' },
   { id: 'workflow-approval', label: 'Workflow & Approval Centre', icon: GitPullRequest, viewKey: 'workflow-approval', badge: 'New', isUnderDev: true },
   { id: 'security-centre', label: 'Security Centre', icon: Lock, viewKey: 'security-centre', isUnderDev: true },
+  { id: 'gate-api-keys', label: 'Gate API Keys', icon: KeyRound, href: '/dashboard/super-admin/api-keys', badge: 'API' },
   { id: 'document-centre', label: 'Document Centre', icon: FileText, viewKey: 'document-centre', isUnderDev: true },
   { id: 'system-settings', label: 'System Settings', icon: Settings, href: '/dashboard/super-admin/passwords' },
 ];
