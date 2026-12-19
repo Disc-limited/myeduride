@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getS3Config, s3PutObject } from '@/lib/storage/s3';
 
 const BUCKET = 'photos';
 
@@ -26,6 +27,16 @@ export async function uploadBase64Photo(
   const buffer = base64ToBuffer(photoBase64);
   if (!buffer) {
     return { path: null, error: 'Invalid or empty image data' };
+  }
+
+  if (getS3Config()) {
+    try {
+      await s3PutObject(storagePath, buffer, 'image/jpeg');
+      return { path: storagePath, error: null };
+    } catch (err: any) {
+      console.error('[upload-photo] S3 error:', storagePath, err?.message);
+      return { path: null, error: err?.message || 'Object store upload failed' };
+    }
   }
 
   const { error } = await supabase.storage

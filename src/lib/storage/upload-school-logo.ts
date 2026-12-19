@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getS3Config, s3PutObject } from '@/lib/storage/s3';
 
 const BUCKET = 'photos';
 
@@ -46,6 +47,16 @@ export async function uploadSchoolLogoBuffer(
   const ext = extFromMime(resolved);
   const storagePath = `logos/${schoolId}.${ext}`;
 
+  if (getS3Config()) {
+    try {
+      await s3PutObject(storagePath, buffer, resolved);
+      return { path: storagePath, error: null };
+    } catch (err: any) {
+      console.error('[upload-school-logo] S3 error:', err?.message);
+      return { path: null, error: err?.message || 'Object store upload failed' };
+    }
+  }
+
   const { error } = await supabase.storage
     .from(BUCKET)
     .upload(storagePath, buffer, { contentType: resolved, upsert: true });
@@ -72,6 +83,16 @@ export async function uploadSchoolSignatureBuffer(
   }
   const ext = extFromMime(resolved);
   const storagePath = `signatures/${schoolId}.${ext}`;
+
+  if (getS3Config()) {
+    try {
+      await s3PutObject(storagePath, buffer, resolved);
+      return { path: storagePath, error: null };
+    } catch (err: any) {
+      console.error('[upload-school-signature] S3 error:', err?.message);
+      return { path: null, error: err?.message || 'Object store upload failed' };
+    }
+  }
 
   const { error } = await supabase.storage
     .from(BUCKET)

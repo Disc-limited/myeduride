@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { extractStoragePath as universalExtractStoragePath } from '@/lib/photo';
+import { getS3Config, s3GetObject } from '@/lib/storage/s3';
 
 export function extractStoragePath(input: string): string | null {
   return universalExtractStoragePath(input);
@@ -45,6 +46,59 @@ export async function loadPhotoDataUrl(
       } else if (c.endsWith('.png')) {
         candidates.add(c.replace(/\.png$/i, '.jpg'));
         candidates.add(c.replace(/\.png$/i, '.webp'));
+      }
+    }
+
+    // 2a. Try PipeOps / S3 Object Store first when configured
+    const s3Cfg = getS3Config();
+    if (s3Cfg) {
+      for (const candidate of candidates) {
+        try {
+          const obj = await s3GetObject(candidate);
+          if (obj && obj.buffer.length > 0) {
+            const lower = candidate.toLowerCase();
+            const mime =
+              obj.contentType && obj.contentType.startsWith('image/')
+                ? obj.contentType
+                : lower.endsWith('.png')
+                  ? 'image/png'
+                  : lower.endsWith('.webp')
+                    ? 'image/webp'
+                    : 'image/jpeg';
+            return `data:${mime};base64,${obj.buffer.toString('base64')}`;
+          }
+        } catch {
+          // try next candidate
+        }
+      }
+    }
+
+    // 2b. Try public CDN URL fallback if configured
+    const cdnBase = (process.env.NEXT_PUBLIC_STORAGE_CDN_URL || '').trim().replace(/\/+$/, '');
+    if (cdnBase) {
+      for (const candidate of candidates) {
+        try {
+          const res = await fetch(`${cdnBase}/${candidate.replace(/^\/+/, '')}`, {
+            signal: AbortSignal.timeout(4000),
+          });
+          if (res.ok) {
+            const buffer = Buffer.from(await res.arrayBuffer());
+            if (buffer.length > 0) {
+              const lower = candidate.toLowerCase();
+              const ct = res.headers.get('content-type') || '';
+              const mime = ct.startsWith('image/')
+                ? ct
+                : lower.endsWith('.png')
+                  ? 'image/png'
+                  : lower.endsWith('.webp')
+                    ? 'image/webp'
+                    : 'image/jpeg';
+              return `data:${mime};base64,${buffer.toString('base64')}`;
+            }
+          }
+        } catch {
+          // try next candidate
+        }
       }
     }
 
