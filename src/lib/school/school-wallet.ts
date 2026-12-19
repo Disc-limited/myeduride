@@ -18,7 +18,7 @@ export interface SchoolWalletOverview {
     status: string;
     virtual_account: {
       account_number: string | null;
-      bank_name: string;
+      bank_name: string | null;
       account_name: string | null;
     };
   };
@@ -65,19 +65,23 @@ export async function getOrCreateSchoolWallet(schoolId: string): Promise<any> {
     throw new Error(`School with ID ${schoolId} not found`);
   }
 
-  // 2. Query existing school wallet
+  // 2. Query existing school wallet (prefer rows with a populated virtual account, most recently updated)
   const { data: existingWallets, error: walletErr } = await supabase
     .from('wallets')
     .select('*')
     .eq('school_id', schoolId)
-    .eq('entity_type', 'school');
+    .eq('entity_type', 'school')
+    .order('updated_at', { ascending: false });
 
   if (walletErr) {
     console.error('[SchoolWallet] Error querying wallets:', walletErr);
     throw walletErr;
   }
 
-  let wallet = existingWallets?.[0] || null;
+  let wallet =
+    (existingWallets || []).find((w) => Boolean(w.virtual_account_number)) ||
+    existingWallets?.[0] ||
+    null;
 
   // 3. Atomically provision via stored procedure if absent
   if (!wallet) {
@@ -99,33 +103,57 @@ export async function getOrCreateSchoolWallet(schoolId: string): Promise<any> {
     wallet = fetchedWallet;
   }
 
-  // 4. Ensure Dedicated Institutional Virtual NUBAN is generated
+  // 4. Ensure Dedicated Institutional Virtual NUBAN is generated strictly from SeerBit
   if (wallet && !wallet.virtual_account_number) {
     try {
-      const ref = `VIRT-SCH-${schoolId.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
-      const virtualAcc = await SeerBitClient.createVirtualAccount({
-        fullName: school.name || 'MyEduRide Partner School',
-        email: (school as any).email || 'school-finance@myeduride.com',
-        phoneNumber: (school as any).phone || undefined,
-        reference: ref,
-      });
+      // Resolve school admin's real email/phone from DB (no dummy fallback emails)
+      let schoolEmail = ((school as any).email || '').trim();
+      let schoolPhone = ((school as any).phone || '').trim() || undefined;
 
-      if (virtualAcc?.accountNumber) {
-        const { data: updatedWallet } = await supabase
-          .from('wallets')
-          .update({
-            virtual_account_number: virtualAcc.accountNumber,
-            virtual_bank_name: virtualAcc.bankName || null,
-            virtual_account_name: virtualAcc.accountName || null,
-            virtual_account_reference: ref,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', wallet.id)
-          .select()
-          .single();
+      if (!schoolEmail) {
+        const { data: adminRole } = await supabase
+          .from('user_school_roles')
+          .select('user:user_profiles(email, phone)')
+          .eq('school_id', schoolId)
+          .eq('role', 'school_admin')
+          .eq('is_active', true)
+          .limit(1)
+          .maybeSingle();
 
-        if (updatedWallet) {
-          wallet = updatedWallet;
+        const adminProfile = Array.isArray((adminRole as any)?.user)
+          ? (adminRole as any).user[0]
+          : (adminRole as any)?.user;
+        if (adminProfile?.email) schoolEmail = String(adminProfile.email).trim();
+        if (!schoolPhone && adminProfile?.phone) schoolPhone = String(adminProfile.phone).trim();
+      }
+
+      const schoolName = (school.name || '').trim();
+      if (schoolName && schoolEmail) {
+        const ref = `VIRT-SCH-${schoolId.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
+        const virtualAcc = await SeerBitClient.createVirtualAccount({
+          fullName: schoolName,
+          email: schoolEmail,
+          phoneNumber: schoolPhone,
+          reference: ref,
+        });
+
+        if (virtualAcc?.accountNumber) {
+          const { data: updatedWallet } = await supabase
+            .from('wallets')
+            .update({
+              virtual_account_number: virtualAcc.accountNumber,
+              virtual_bank_name: virtualAcc.bankName || null,
+              virtual_account_name: virtualAcc.accountName || null,
+              virtual_account_reference: virtualAcc.reference,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', wallet.id)
+            .select()
+            .single();
+
+          if (updatedWallet) {
+            wallet = updatedWallet;
+          }
         }
       }
     } catch (virtErr) {

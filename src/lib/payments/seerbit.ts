@@ -217,8 +217,9 @@ export class SeerBitClient {
     reference: string;
   }> {
     if (!this.secretKey || this.secretKey.startsWith('SBTESTSECK_MOCK')) {
+      console.warn('[SeerBit] Secret key missing or mock — skipping virtual account creation (no dummy account generated).');
       return {
-        accountNumber: `081${Math.floor(1000000 + Math.random() * 9000000)}`,
+        accountNumber: undefined,
         bankName: undefined,
         accountName: undefined,
         reference: params.reference,
@@ -253,14 +254,18 @@ export class SeerBitClient {
       const paymentsObj = data.data?.payments || data.data?.wallet || data.data;
       const accountNumber =
         paymentsObj?.accountNumber || paymentsObj?.wallet || data.data?.accountNumber;
-      const bankName = paymentsObj?.bankName ? String(paymentsObj.bankName).trim() : undefined;
-      const accountName = paymentsObj?.walletName || paymentsObj?.accountName
-        ? String(paymentsObj.walletName || paymentsObj.accountName).trim()
-        : undefined;
+      const rawBankName = paymentsObj?.bankName || data.data?.bankName;
+      const rawAccountName =
+        paymentsObj?.walletName ||
+        paymentsObj?.accountName ||
+        data.data?.walletName ||
+        data.data?.accountName;
+      const bankName = rawBankName ? String(rawBankName).trim() : undefined;
+      const accountName = rawAccountName ? String(rawAccountName).trim() : undefined;
 
       if (res.ok && (data.status === 'SUCCESS' || accountNumber)) {
         return {
-          accountNumber: accountNumber ? String(accountNumber) : undefined,
+          accountNumber: accountNumber ? String(accountNumber).trim() : undefined,
           bankName,
           accountName,
           reference: params.reference,

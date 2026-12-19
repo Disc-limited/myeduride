@@ -14,32 +14,52 @@ export async function GET(request: NextRequest) {
 
     const supabase = getAdminClient();
 
-    // 1. Fetch or lazily initialize parent wallet
+    // 1. Fetch or lazily initialize parent wallet (prefer rows with a populated virtual account, most recently updated)
     const { data: userWallets, error: walletErr } = await supabase
       .from('wallets')
       .select('*')
-      .eq('user_id', session.user_id);
-
-    console.log('[ParentWallet API] session.user_id:', session.user_id, 'userWallets:', userWallets, 'walletErr:', walletErr);
+      .eq('user_id', session.user_id)
+      .order('updated_at', { ascending: false });
 
     if (walletErr) {
       console.error('[ParentWallet API] wallet select error:', walletErr);
       return NextResponse.json({ error: 'Failed to retrieve wallet', details: walletErr }, { status: 500 });
     }
 
-    let wallet = userWallets?.find((w) => w.entity_type === 'parent') || userWallets?.[0] || null;
+    const parentWallets = (userWallets || []).filter((w) => w.entity_type === 'parent');
+    let wallet =
+      parentWallets.find((w) => Boolean(w.virtual_account_number)) ||
+      parentWallets[0] ||
+      (userWallets || []).find((w) => Boolean(w.virtual_account_number)) ||
+      userWallets?.[0] ||
+      null;
 
     // Lazy initialization if no wallet exists yet for this parent
     if (!wallet) {
       const parentSchoolId = session.roles?.find((r) => r.school_id)?.school_id || null;
-      const ref = `VIRT-PAR-${session.user_id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
-      
-      const virtualAcc = await SeerBitClient.createVirtualAccount({
-        fullName: session.full_name || 'MyEduRide Parent',
-        email: session.email || 'parent@myeduride.com',
-        phoneNumber: session.phone || undefined,
-        reference: ref,
-      });
+      const { data: profile } = await supabase
+        .from('user_profiles')
+        .select('full_name, email, phone')
+        .eq('id', session.user_id)
+        .maybeSingle();
+
+      const ownerName = (profile?.full_name || session.full_name || '').trim();
+      const ownerEmail = (profile?.email || session.email || '').trim();
+      const ownerPhone = (profile?.phone || session.phone || '').trim() || undefined;
+
+      let virtualAcc: { accountNumber?: string; bankName?: string; accountName?: string; reference: string } | null = null;
+      if (ownerName && ownerEmail) {
+        const ref = `VIRT-PAR-${session.user_id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
+        const created = await SeerBitClient.createVirtualAccount({
+          fullName: ownerName,
+          email: ownerEmail,
+          phoneNumber: ownerPhone,
+          reference: ref,
+        });
+        if (created?.accountNumber) {
+          virtualAcc = created;
+        }
+      }
 
       const { data: newWallet, error: createErr } = await supabase
         .from('wallets')
@@ -52,10 +72,10 @@ export async function GET(request: NextRequest) {
           escrow_balance_kobo: 0,
           locked_balance_kobo: 0,
           currency: 'NGN',
-          virtual_account_number: virtualAcc.accountNumber || null,
-          virtual_bank_name: virtualAcc.bankName || null,
-          virtual_account_name: virtualAcc.accountName || null,
-          virtual_account_reference: ref,
+          virtual_account_number: virtualAcc?.accountNumber || null,
+          virtual_bank_name: virtualAcc?.bankName || null,
+          virtual_account_name: virtualAcc?.accountName || null,
+          virtual_account_reference: virtualAcc?.reference || null,
           status: 'active',
         })
         .select()
@@ -67,6 +87,50 @@ export async function GET(request: NextRequest) {
       }
 
       wallet = newWallet;
+    } else if (!wallet.virtual_account_number) {
+      // Auto-regenerate virtual account strictly from SeerBit if cleared/reset
+      try {
+        const { data: profile } = await supabase
+          .from('user_profiles')
+          .select('full_name, email, phone')
+          .eq('id', session.user_id)
+          .maybeSingle();
+
+        const ownerName = (profile?.full_name || session.full_name || '').trim();
+        const ownerEmail = (profile?.email || session.email || '').trim();
+        const ownerPhone = (profile?.phone || session.phone || '').trim() || undefined;
+
+        if (ownerName && ownerEmail) {
+          const ref = `VIRT-PAR-${session.user_id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
+          const virtualAcc = await SeerBitClient.createVirtualAccount({
+            fullName: ownerName,
+            email: ownerEmail,
+            phoneNumber: ownerPhone,
+            reference: ref,
+          });
+
+          if (virtualAcc?.accountNumber) {
+            const { data: updatedWallet } = await supabase
+              .from('wallets')
+              .update({
+                virtual_account_number: virtualAcc.accountNumber,
+                virtual_bank_name: virtualAcc.bankName || null,
+                virtual_account_name: virtualAcc.accountName || null,
+                virtual_account_reference: virtualAcc.reference,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', wallet.id)
+              .select()
+              .single();
+
+            if (updatedWallet) {
+              wallet = updatedWallet;
+            }
+          }
+        }
+      } catch (virtErr) {
+        console.warn('[ParentWallet API] Non-fatal virtual account regeneration error:', virtErr);
+      }
     }
 
     // 2. Fetch recent ledger transactions

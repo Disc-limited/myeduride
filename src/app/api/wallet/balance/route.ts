@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'school_id could not be determined' }, { status: 400 });
       }
 
-      const schoolWallet = await getOrCreateSchoolWallet(targetSchoolId);
+      const { wallet: schoolWallet } = await getOrCreateSchoolWallet(targetSchoolId);
       const balKobo = schoolWallet.available_balance_kobo || 0;
       const resKobo = schoolWallet.reserved_balance_kobo || 0;
       const escKobo = schoolWallet.escrow_balance_kobo || 0;
@@ -95,6 +95,12 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Escort wallet could not be resolved' }, { status: 404 });
       }
 
+      const { data: escortRow } = await supabase
+        .from('wallets')
+        .select('virtual_account_number, virtual_bank_name, virtual_account_name')
+        .eq('id', escortWallet.walletId)
+        .maybeSingle();
+
       return NextResponse.json({
         success: true,
         wallet_id: escortWallet.walletId,
@@ -108,16 +114,26 @@ export async function GET(request: NextRequest) {
         escrow_balance_kobo: 0,
         escrow_balance_ngn: 0,
         status: 'active',
+        virtual_account: {
+          account_number: escortRow?.virtual_account_number || null,
+          bank_name: escortRow?.virtual_bank_name || null,
+          account_name: escortRow?.virtual_account_name || null,
+        },
       });
     }
 
     // 4. Default: Parent Transit Wallet
-    let { data: parentWallet } = await supabase
+    const { data: parentWallets } = await supabase
       .from('wallets')
       .select('*')
       .eq('user_id', session.user_id)
       .eq('entity_type', 'parent')
-      .maybeSingle();
+      .order('updated_at', { ascending: false });
+
+    let parentWallet =
+      (parentWallets || []).find((w) => Boolean(w.virtual_account_number)) ||
+      parentWallets?.[0] ||
+      null;
 
     if (!parentWallet) {
       // Auto-provision parent wallet if absent
