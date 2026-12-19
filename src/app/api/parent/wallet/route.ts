@@ -44,11 +44,15 @@ export async function GET(request: NextRequest) {
         .maybeSingle();
 
       const ownerName = (profile?.full_name || session.full_name || '').trim();
-      const ownerEmail = (profile?.email || session.email || '').trim();
+      const rawEmail = (profile?.email || session.email || '').trim();
+      const ownerEmail =
+        rawEmail && !rawEmail.endsWith('.internal')
+          ? rawEmail
+          : process.env.SEERBIT_DEFAULT_EMAIL || 'support@myeduride.com';
       const ownerPhone = (profile?.phone || session.phone || '').trim() || undefined;
 
       let virtualAcc: { accountNumber?: string; bankName?: string; accountName?: string; reference: string } | null = null;
-      if (ownerName && ownerEmail) {
+      if (ownerName) {
         const ref = `VIRT-PAR-${session.user_id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
         const created = await SeerBitClient.createVirtualAccount({
           fullName: ownerName,
@@ -97,10 +101,14 @@ export async function GET(request: NextRequest) {
           .maybeSingle();
 
         const ownerName = (profile?.full_name || session.full_name || '').trim();
-        const ownerEmail = (profile?.email || session.email || '').trim();
+        const rawEmail = (profile?.email || session.email || '').trim();
+        const ownerEmail =
+          rawEmail && !rawEmail.endsWith('.internal')
+            ? rawEmail
+            : process.env.SEERBIT_DEFAULT_EMAIL || 'support@myeduride.com';
         const ownerPhone = (profile?.phone || session.phone || '').trim() || undefined;
 
-        if (ownerName && ownerEmail) {
+        if (ownerName) {
           const ref = `VIRT-PAR-${session.user_id.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
           const virtualAcc = await SeerBitClient.createVirtualAccount({
             fullName: ownerName,

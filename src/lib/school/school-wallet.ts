@@ -127,12 +127,16 @@ export async function getOrCreateSchoolWallet(schoolId: string): Promise<any> {
         if (!schoolPhone && adminProfile?.phone) schoolPhone = String(adminProfile.phone).trim();
       }
 
+      const validSchoolEmail =
+        schoolEmail && !schoolEmail.endsWith('.internal')
+          ? schoolEmail
+          : process.env.SEERBIT_DEFAULT_EMAIL || 'support@myeduride.com';
       const schoolName = (school.name || '').trim();
-      if (schoolName && schoolEmail) {
+      if (schoolName) {
         const ref = `VIRT-SCH-${schoolId.slice(0, 8).toUpperCase()}-${Date.now().toString().slice(-4)}`;
         const virtualAcc = await SeerBitClient.createVirtualAccount({
           fullName: schoolName,
-          email: schoolEmail,
+          email: validSchoolEmail,
           phoneNumber: schoolPhone,
           reference: ref,
         });
