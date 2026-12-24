@@ -211,6 +211,7 @@ export async function POST(request: NextRequest) {
     // 4. PER-LEG BOARDING ESCROW HOLD (MyEduRide Escorts — Morning Leg)
     //    Deducts City Manager approved morning leg fare from Parent wallet into Escrow,
     //    and BLOCKS boarding with HTTP 402 if Parent wallet balance is insufficient.
+    const isSchoolEscort = session.roles.some((r) => r.role === 'school_escort');
     let parentEscrowHeld = false;
     if (!isSchoolEscort) {
       const holdRes = await TripFareEngine.holdLegEscrowOnBoarding({
