@@ -402,7 +402,58 @@ export async function POST(request: NextRequest) {
     const pickupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(start_date || '')) ? start_date : today;
     const requestedPickupIso = `${pickupDate}T${pickup_time.includes(':') ? pickup_time.slice(0, 5) : '07:00'}:00Z`;
 
-    // 3. Booking Metadata structure
+    // 2.5 Carry over any previously City Manager-approved fare / fare_correction for this student
+    //     so reassigning a child to a new escort NEVER resets or loses their approved amount.
+    let inheritedFareFields: Record<string, any> = {};
+    let inheritedFareAmount: number | null = null;
+    try {
+      const { data: prevBookings } = await supabase
+        .from('transport_bookings')
+        .select('id, fare_amount, notes, status, created_at')
+        .eq('student_id', student.id)
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      for (const pb of prevBookings || []) {
+        let parsed: any = null;
+        if (pb.notes) {
+          try {
+            parsed = typeof pb.notes === 'string' ? JSON.parse(pb.notes) : pb.notes;
+          } catch {}
+        }
+        const fc = parsed?.fare_correction || parsed?.discount || null;
+        if (fc || parsed?.approved_km_fare || parsed?.daily_km_fare) {
+          const carriedDaily = Number(fc?.discountedFare ?? fc?.daily_fare ?? parsed?.daily_fare ?? pb.fare_amount ?? 0);
+          const carriedMorning = Number(fc?.morning_fare ?? parsed?.morning_fare ?? (carriedDaily > 0 ? Math.round(carriedDaily / 2) : 0));
+          const carriedAfternoon = Number(fc?.afternoon_fare ?? parsed?.afternoon_fare ?? (carriedDaily > 0 ? carriedDaily - carriedMorning : 0));
+
+          inheritedFareFields = {
+            ...(fc ? { fare_correction: fc, discount: fc } : {}),
+            ...(parsed?.km_fee != null ? { km_fee: parsed.km_fee } : {}),
+            ...(parsed?.one_way_km_fare != null ? { one_way_km_fare: parsed.one_way_km_fare } : {}),
+            ...(parsed?.daily_km_fare != null ? { daily_km_fare: parsed.daily_km_fare } : {}),
+            ...(parsed?.approved_km_fare != null ? { approved_km_fare: parsed.approved_km_fare } : {}),
+            ...(parsed?.morning_km_fare != null ? { morning_km_fare: parsed.morning_km_fare } : {}),
+            ...(parsed?.afternoon_km_fare != null ? { afternoon_km_fare: parsed.afternoon_km_fare } : {}),
+            ...(carriedDaily > 0 ? {
+              daily_fare: carriedDaily,
+              formatted_daily_fare: `₦${carriedDaily.toLocaleString()}`,
+              morning_fare: carriedMorning,
+              formatted_morning_fare: `₦${carriedMorning.toLocaleString()}`,
+              afternoon_fare: carriedAfternoon,
+              formatted_afternoon_fare: `₦${carriedAfternoon.toLocaleString()}`,
+            } : {}),
+            inherited_approved_fare_from_booking_id: pb.id,
+          };
+          if (carriedDaily > 0) inheritedFareAmount = carriedDaily;
+          break;
+        }
+      }
+    } catch (inheritErr) {
+      console.warn('[assign-student] inherited approved fare lookup notice:', inheritErr);
+    }
+
+    // 3. Booking Metadata structure (preserving any inherited City Manager approved fare)
     const bookingMetadata = {
       source: 'school',
       assigned_by_user_id: session.user_id,
@@ -438,6 +489,7 @@ export async function POST(request: NextRequest) {
       start_date: pickupDate,
       approval_status: 'PENDING_CITY_MANAGER_APPROVAL',
       created_at: nowIso,
+      ...inheritedFareFields,
     };
 
     // 4. Create Transport Booking Record
@@ -452,6 +504,7 @@ export async function POST(request: NextRequest) {
         pickup_lat: student.house_lat,
         pickup_lng: student.house_lng,
         requested_pickup_at: requestedPickupIso,
+        ...(inheritedFareAmount ? { fare_amount: inheritedFareAmount } : {}),
         notes: JSON.stringify(bookingMetadata),
         status: 'pending',
         priority: 'standard',

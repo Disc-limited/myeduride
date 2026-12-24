@@ -208,7 +208,33 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 4. Update or Insert Daily Trip Record
+    // 4. PER-LEG BOARDING ESCROW HOLD (MyEduRide Escorts — Morning Leg)
+    //    Deducts City Manager approved morning leg fare from Parent wallet into Escrow,
+    //    and BLOCKS boarding with HTTP 402 if Parent wallet balance is insufficient.
+    let parentEscrowHeld = false;
+    if (!isSchoolEscort) {
+      const holdRes = await TripFareEngine.holdLegEscrowOnBoarding({
+        studentId,
+        legPeriod: 'morning',
+        escortUserId: session.user_id,
+        schoolId: student.school_id,
+      });
+
+      if (!holdRes.authorized && holdRes.error === 'INSUFFICIENT_FUNDS') {
+        return NextResponse.json(
+          {
+            error: `Boarding blocked: Parent wallet balance (₦${Number(holdRes.available_balance_ngn ?? 0).toLocaleString()}) is below the approved morning leg fare (₦${Number(holdRes.required_ngn ?? 0).toLocaleString()}). Parent has been alerted to fund their wallet.`,
+            code: 'INSUFFICIENT_FUNDS',
+            available_balance_ngn: holdRes.available_balance_ngn,
+            required_ngn: holdRes.required_ngn,
+          },
+          { status: 402 }
+        );
+      }
+      parentEscrowHeld = Boolean(holdRes.authorized);
+    }
+
+    // 5. Update or Insert Daily Trip Record
     const { data: existingTrip } = await supabase
       .from('escort_student_daily_trips')
       .select('*')
@@ -223,6 +249,7 @@ export async function POST(request: NextRequest) {
           morning_picked_up: true,
           morning_picked_up_at: now.toISOString(),
           morning_pin_verified: Boolean(pinCode),
+          ...(parentEscrowHeld ? { fee_deducted: true, fee_status: 'held_in_escrow' } : {}),
           updated_at: now.toISOString(),
         })
         .eq('id', existingTrip.id);
@@ -235,19 +262,9 @@ export async function POST(request: NextRequest) {
         morning_picked_up: true,
         morning_picked_up_at: now.toISOString(),
         morning_pin_verified: Boolean(pinCode),
+        ...(parentEscrowHeld ? { fee_deducted: true, fee_status: 'held_in_escrow' } : {}),
         updated_at: now.toISOString(),
       });
-    }
-
-    // 5. Financial Leg Tracking
-    try {
-      await TripFareEngine.recordLegCompletion({
-        studentId,
-        legType: 'pickup',
-        verifiedByUserId: session.user_id,
-      });
-    } catch (legErr) {
-      console.warn('[POST /api/escort/pickup] Leg completion note:', legErr);
     }
 
     // 6. Safe Boarding Notification to Parent
@@ -286,11 +303,11 @@ export async function POST(request: NextRequest) {
       transaction_ref: transactionRef,
       delay_penalty: penaltyResult
         ? {
-            applied: penaltyResult.status === 'CHARGED',
-            delay_minutes: penaltyResult.delayMinutes,
-            penalty_ngn: penaltyResult.penaltyNgn,
-            status: penaltyResult.status,
-          }
+          applied: penaltyResult.status === 'CHARGED',
+          delay_minutes: penaltyResult.delayMinutes,
+          penalty_ngn: penaltyResult.penaltyNgn,
+          status: penaltyResult.status,
+        }
         : null,
       message: `${studentName} morning pickup confirmed successfully.`,
     });

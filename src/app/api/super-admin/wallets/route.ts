@@ -59,7 +59,11 @@ export async function GET(request: NextRequest) {
       const school = w.school_id ? schoolsMap.get(w.school_id) : null;
 
       let displayName = 'Platform Treasury';
-      if (w.entity_type === 'school') {
+      if (w.entity_type === 'disc_km_commission') {
+        displayName = 'DISC Limited — 20% KM Commission Account';
+      } else if (w.entity_type === 'disc_service_charge') {
+        displayName = 'DISC Limited — 6% Service Charge Account';
+      } else if (w.entity_type === 'school') {
         displayName = school?.name || w.virtual_account_name || 'School Account';
       } else if (user?.full_name) {
         displayName = user.full_name;
@@ -97,6 +101,26 @@ export async function GET(request: NextRequest) {
       allSchools.reduce((acc, s) => acc + (s.gate_credit_balance_milli ?? 0) / 1000, 0).toFixed(1)
     );
 
+    // DISC Limited dual-account balances & today's realized revenue breakdown
+    const discKmWallet = wallets.find((w) => w.entity_type === 'disc_km_commission') || null;
+    const discChargeWallet = wallets.find((w) => w.entity_type === 'disc_service_charge') || null;
+    const todayStartIso = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Lagos' }));
+    todayStartIso.setHours(0, 0, 0, 0);
+
+    const { data: todayDiscTx } = await supabase
+      .from('wallet_transactions')
+      .select('channel, amount_kobo')
+      .in('channel', ['DISC_KM_COMMISSION_20', 'DISC_SERVICE_CHARGE_6'])
+      .eq('transaction_type', 'CREDIT')
+      .gte('created_at', todayStartIso.toISOString());
+
+    let todayDiscKm20Kobo = 0;
+    let todayDiscCharge6Kobo = 0;
+    for (const tx of todayDiscTx || []) {
+      if (tx.channel === 'DISC_KM_COMMISSION_20') todayDiscKm20Kobo += Number(tx.amount_kobo || 0);
+      if (tx.channel === 'DISC_SERVICE_CHARGE_6') todayDiscCharge6Kobo += Number(tx.amount_kobo || 0);
+    }
+
     // Identify users and schools without wallets for quick creation selection
     const userWalletKeys = new Set(
       rawWallets.filter((w) => w.user_id).map((w) => `${w.user_id}_${w.entity_type}`)
@@ -132,6 +156,11 @@ export async function GET(request: NextRequest) {
         total_reserved_ngn: totalReservedNgn,
         total_school_gate_units: totalSchoolGateUnits,
         total_schools: allSchools.length,
+        disc_km_commission_balance_ngn: discKmWallet?.available_balance_ngn ?? 0,
+        disc_service_charge_balance_ngn: discChargeWallet?.available_balance_ngn ?? 0,
+        disc_today_km_20_ngn: todayDiscKm20Kobo / 100,
+        disc_today_charge_6_ngn: todayDiscCharge6Kobo / 100,
+        disc_today_total_realized_ngn: (todayDiscKm20Kobo + todayDiscCharge6Kobo) / 100,
       },
       wallets,
       candidateUsers,

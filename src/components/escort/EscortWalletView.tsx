@@ -1,7 +1,7 @@
 // @ts-nocheck
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Wallet,
   Building2,
@@ -46,6 +46,37 @@ export default function EscortWalletView({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<any | null>(null);
   const [filterType, setFilterType] = useState<'ALL' | 'CREDIT' | 'DEBIT'>('ALL');
+  const [reportPeriod, setReportPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('daily');
+  const [periodSummary, setPeriodSummary] = useState<{
+    total_transactions: number;
+    total_credits_ngn: number;
+    total_debits_ngn: number;
+    net_flow_ngn: number;
+    label?: string;
+  } | null>(null);
+  const [loadingReport, setLoadingReport] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingReport(true);
+    fetch(`/api/wallet/reports?period=${reportPeriod}&entity_type=escort`, {
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (active && d?.success && d.summary) {
+          setPeriodSummary({ ...d.summary, label: d.range?.label });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingReport(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reportPeriod, transactions.length]);
 
   // Bank Form State
   const [bankName, setBankName] = useState('');
@@ -106,15 +137,10 @@ export default function EscortWalletView({
     return true;
   });
 
-  // Handle Withdrawal Request
+  // Handle Withdrawal Request (immediately available for settled completed-task earnings)
   const handleWithdrawWallet = async (e: React.FormEvent) => {
     e.preventDefault();
     const numAmount = Number(withdrawAmount);
-
-    if (isInProgress) {
-      toast.error('Withdrawals are locked during an active shift. Please close work for today to unlock bank payout.');
-      return;
-    }
 
     if (isNaN(numAmount) || numAmount < 500) {
       toast.error('Minimum withdrawal amount is ₦500');
@@ -459,7 +485,72 @@ export default function EscortWalletView({
         </div>
       </div>
 
-      {/* 2. RECENT TRANSACTIONS LEDGER */}
+      {/* 2. FINANCIAL TRANSACTION REPORTS (DAILY / WEEKLY / MONTHLY / YEARLY) */}
+      <div className="shadow-xs space-y-4 rounded-3xl border border-slate-200 bg-white p-5 md:p-6">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h3 className="text-sm font-black text-slate-900 md:text-base">
+              Financial Transaction Reports
+            </h3>
+            <p className="text-xs text-slate-500">
+              {periodSummary?.label || 'View intact earnings & withdrawal records by period.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs">
+              {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setReportPeriod(p)}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 font-bold capitalize transition ${
+                    reportPeriod === p
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <a
+              href={`/api/wallet/reports?period=${reportPeriod}&entity_type=escort&format=csv`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              Export CSV
+            </a>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl border border-slate-100 bg-slate-50 p-3">
+            <div className="text-[10px] font-bold uppercase text-slate-500">Transactions</div>
+            <div className="mt-0.5 text-lg font-black text-slate-900">
+              {loadingReport ? '...' : (periodSummary?.total_transactions ?? 0)}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3">
+            <div className="text-[10px] font-bold uppercase text-emerald-700">Total Earned</div>
+            <div className="mt-0.5 text-lg font-black text-emerald-800">
+              {loadingReport ? '...' : `₦${Number(periodSummary?.total_credits_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-3">
+            <div className="text-[10px] font-bold uppercase text-rose-700">Withdrawn</div>
+            <div className="mt-0.5 text-lg font-black text-rose-800">
+              {loadingReport ? '...' : `₦${Number(periodSummary?.total_debits_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-3">
+            <div className="text-[10px] font-bold uppercase text-blue-700">Net Flow</div>
+            <div className="mt-0.5 text-lg font-black text-blue-900">
+              {loadingReport ? '...' : `₦${Number(periodSummary?.net_flow_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. RECENT TRANSACTIONS LEDGER */}
       <div className="shadow-xs space-y-5 rounded-3xl border border-slate-200 bg-white p-6 md:p-8">
         <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
           <div>

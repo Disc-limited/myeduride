@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminClient } from '@/lib/supabase/admin';
+import { TripFareEngine } from '@/lib/payments/trip-fare-engine';
 import { getSessionFromRequest } from '@/lib/session';
 import { canAccessGateOperations } from '@/lib/gate/access';
 import { todayInLagos, isLateByThreshold, minutesAfterThreshold } from '@/lib/timezone';
@@ -531,6 +532,56 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Resolve escort's user_id for wallet escrow hold/release
+    let escortUserIdForWallet: string | null = null;
+    if (targetEscortId) {
+      const { data: escApp } = await supabase
+        .from('escort_applications')
+        .select('user_id')
+        .or(`id.eq.${targetEscortId},user_id.eq.${targetEscortId}`)
+        .limit(1)
+        .maybeSingle();
+      escortUserIdForWallet = escApp?.user_id || targetEscortId;
+    }
+
+    // If afternoon departure (boarding into vehicle), hold afternoon leg fare in escrow & block students with insufficient parent funds
+    const blockedInsufficientFunds: Array<{ student_id: string; available_balance_ngn?: number; required_ngn?: number }> = [];
+    if (mode === 'departure' && escortUserIdForWallet && releaseIds.length > 0) {
+      const allowedReleaseIds: string[] = [];
+      for (const sId of releaseIds) {
+        const holdRes = await TripFareEngine.holdLegEscrowOnBoarding({
+          studentId: sId,
+          legPeriod: 'afternoon',
+          escortUserId: escortUserIdForWallet,
+          schoolId: school_id,
+        });
+        if (!holdRes.authorized && holdRes.error === 'INSUFFICIENT_FUNDS') {
+          blockedInsufficientFunds.push({
+            student_id: sId,
+            available_balance_ngn: holdRes.available_balance_ngn,
+            required_ngn: holdRes.required_ngn,
+          });
+        } else {
+          allowedReleaseIds.push(sId);
+        }
+      }
+
+      if (allowedReleaseIds.length === 0 && blockedInsufficientFunds.length > 0) {
+        const first = blockedInsufficientFunds[0];
+        return NextResponse.json(
+          {
+            error: `Boarding blocked: Parent wallet balance (₦${Number(first.available_balance_ngn ?? 0).toLocaleString()}) is below the approved afternoon leg fare (₦${Number(first.required_ngn ?? 0).toLocaleString()}). Parent has been alerted.`,
+            code: 'INSUFFICIENT_FUNDS',
+            blocked_students: blockedInsufficientFunds,
+          },
+          { status: 402 }
+        );
+      }
+
+      // Narrow releaseIds to students whose parents had sufficient funds
+      releaseIds.splice(0, releaseIds.length, ...allowedReleaseIds);
+    }
+
     const { data: existingToday } = await supabase
       .from('attendance_records')
       .select('student_id')
@@ -702,20 +753,31 @@ export async function POST(request: NextRequest) {
               })
               .eq('id', existingTrip.id);
           } else {
-            await supabase
-              .from('escort_student_daily_trips')
-              .insert({
-                trip_date: todayDate,
-                escort_id: targetEscortId,
-                student_id: sId,
-                school_id,
-                morning_picked_up: true,
-                morning_dropped_off: true,
-                morning_dropped_off_at: timestamp,
-                updated_at: timestamp,
+              await supabase
+                .from('escort_student_daily_trips')
+                .insert({
+                  trip_date: todayDate,
+                  escort_id: targetEscortId,
+                  student_id: sId,
+                  school_id,
+                  morning_picked_up: true,
+                  morning_dropped_off: true,
+                  morning_dropped_off_at: timestamp,
+                  updated_at: timestamp,
+                });
+            }
+
+            // Per-Leg Morning School Drop-Off Settlement (80% Escort, 20% DISC KM, 6% DISC Charge)
+            try {
+              await TripFareEngine.releaseLegEscrowOnDropoff({
+                studentId: sId,
+                legPeriod: 'morning',
+                escortUserId: escortUserIdForWallet,
               });
+            } catch (relErr) {
+              console.warn('[gate/escort-batch] morning leg settlement notice:', sId, relErr);
+            }
           }
-        }
       } catch (tripErr) {
         console.warn('[gate/escort-batch] update morning arrival trips notice:', tripErr);
       }

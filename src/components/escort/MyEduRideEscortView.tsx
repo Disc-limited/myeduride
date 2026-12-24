@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client';
+import { StudentPhotoAvatar } from './StudentPhotoAvatar';
 
 import { useState, useEffect, useMemo } from 'react';
 import {
@@ -845,10 +846,10 @@ export default function MyEduRideEscortView({
                       <tr key={st.id} className="hover:bg-slate-50/70 transition-colors">
                         <td className="py-3.5 px-3">
                           <div className="flex items-center gap-2.5">
-                            <img
-                              src={st.photo_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                              alt={st.name}
-                              className="w-9 h-9 rounded-xl object-cover border border-slate-200 shrink-0"
+                            <StudentPhotoAvatar
+                              src={st.photo_url}
+                              name={st.name}
+                              className="w-10 h-10 rounded-xl border border-slate-200"
                             />
                             <div>
                               <span className="font-black text-slate-900 block">{st.name}</span>
@@ -1027,13 +1028,10 @@ export default function MyEduRideEscortView({
                     {/* Top Row: Photo + Name + Status */}
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <img
-                          src={st.photo_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                          alt={st.name}
-                          className="w-11 h-11 rounded-2xl object-cover border-2 border-emerald-500/30 shrink-0 shadow-xs"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
-                          }}
+                        <StudentPhotoAvatar
+                          src={st.photo_url}
+                          name={st.name}
+                          className="w-12 h-12 rounded-2xl border-2 border-emerald-500/30 shadow-xs"
                         />
                         <div className="min-w-0">
                           <h4 className="font-black text-sm text-slate-900 truncate">

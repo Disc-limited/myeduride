@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
         if (!schoolId) {
           return NextResponse.json({ error: 'school_id required for school withdrawal' }, { status: 400 });
         }
-        const schoolWallet = await getOrCreateSchoolWallet(schoolId);
+        const { wallet: schoolWallet } = await getOrCreateSchoolWallet(schoolId);
         targetWalletId = schoolWallet.id;
         targetEntityType = 'school';
       } else {

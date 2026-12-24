@@ -1,4 +1,5 @@
 'use client';
+import { StudentPhotoAvatar } from './StudentPhotoAvatar';
 
 import { useState, useEffect, useRef, useMemo } from 'react';
 import {
@@ -349,10 +350,10 @@ export default function LiveHouseNavigationModal({
           {/* Student & Destination Location Details */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
             <div className="flex items-center gap-2.5">
-              <img
-                src={student.photo_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                alt={studentName}
-                className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+              <StudentPhotoAvatar
+                src={student.photo_url}
+                name={studentName}
+                className="w-11 h-11 rounded-xl border border-slate-200"
               />
               <div className="min-w-0">
                 <span className="font-black text-slate-900 block text-xs truncate">{studentName}</span>

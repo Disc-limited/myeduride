@@ -207,16 +207,16 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 4. Financial Leg 2 Completion & Fare Release Check
+    // 4. Per-Leg Drop-Off Settlement (80% Escort, 20% DISC KM Commission, 6% DISC Service Charge)
     let legCompletionResult: any = null;
     try {
-      legCompletionResult = await TripFareEngine.recordLegCompletion({
+      legCompletionResult = await TripFareEngine.releaseLegEscrowOnDropoff({
         studentId,
-        legType: 'dropoff',
-        verifiedByUserId: session.user_id,
+        legPeriod: 'afternoon',
+        escortUserId: session.user_id,
       });
     } catch (legErr) {
-      console.warn('[POST /api/escort/dropoff] Leg completion note:', legErr);
+      console.warn('[POST /api/escort/dropoff] Per-leg settlement note:', legErr);
     }
 
     // 5. Safe Arrival Notification to Parent

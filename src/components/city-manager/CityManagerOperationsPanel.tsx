@@ -2,7 +2,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ClipboardList, RefreshCw, Search, UserPlus, Sparkles, CheckCircle2, ShieldCheck, Clock, MapPin, Phone, Car, Users, ArrowRightLeft, Footprints, AlertTriangle, Zap, CheckCheck, Info, ChevronLeft, ChevronRight, Pencil, BadgePercent, Sun, Moon } from 'lucide-react';
+import { ClipboardList, RefreshCw, Search, UserPlus, Sparkles, CheckCircle2, ShieldCheck, Clock, MapPin, Phone, Car, Users, ArrowRightLeft, Footprints, AlertTriangle, Zap, CheckCheck, Info, ChevronLeft, ChevronRight, Pencil, BadgePercent, Sun, Moon, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import StudentAvatar from '@/components/shared/StudentAvatar';
 import InteractiveLocationPickerModal from '@/components/shared/InteractiveLocationPickerModal';
@@ -503,6 +503,7 @@ export function CityManagerOperationsPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'reassign',
+          bookingId: reassignModal.assignment.booking_id || null,
           escortApplicationId: reassignModal.targetEscortId,
           schoolId: reassignModal.assignment.school_id || reassignModal.assignment.school?.id,
           studentId: reassignModal.assignment.student_id || reassignModal.assignment.student?.id,
@@ -519,6 +520,44 @@ export function CityManagerOperationsPanel() {
       toast.error(err.message || 'Failed to reassign escort');
     } finally {
       setSubmittingReassign(false);
+    }
+  };
+
+  const [deletingStudentKey, setDeletingStudentKey] = useState<string | null>(null);
+  const handleDeleteStudentAssignment = async (params: {
+    studentId?: string | null;
+    assignmentId?: string | null;
+    bookingId?: string | null;
+    studentName?: string;
+  }) => {
+    const label = params.studentName || 'this student';
+    const confirmed = window.confirm(
+      `Remove ${label} from escort assignments & active platform rosters?\n\nUse this for students who are no longer using MyEduRide or were mistakenly recorded. They will immediately disappear from escort pickup lists.`
+    );
+    if (!confirmed) return;
+
+    const key = params.assignmentId || params.bookingId || params.studentId || 'del';
+    setDeletingStudentKey(key);
+    try {
+      const r = await fetch('/api/city-manager/operations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'delete_student_assignment',
+          studentId: params.studentId || undefined,
+          assignmentId: params.assignmentId || undefined,
+          bookingId: params.bookingId || undefined,
+          deactivateStudent: true,
+        }),
+      });
+      const res = await r.json();
+      if (!r.ok) throw new Error(res.error || 'Failed to remove student');
+      toast.success(res.message || `${label} removed from active transport & pickup lists.`);
+      await load();
+    } catch (err: any) {
+      toast.error(err.message || 'Could not remove student');
+    } finally {
+      setDeletingStudentKey(null);
     }
   };
 
@@ -968,6 +1007,23 @@ export function CityManagerOperationsPanel() {
                           <ArrowRightLeft size={13} />
                           Reassign Escort
                         </button>
+                        <button
+                          type="button"
+                          disabled={deletingStudentKey === a.id}
+                          onClick={() =>
+                            handleDeleteStudentAssignment({
+                              studentId: a.student_id || a.student?.id,
+                              assignmentId: a.id,
+                              bookingId: a.booking_id,
+                              studentName: a.student ? `${a.student.first_name || ''} ${a.student.last_name || ''}`.trim() : 'Student',
+                            })
+                          }
+                          className="px-3 py-1.5 rounded-xl bg-rose-600/25 hover:bg-rose-600/45 border border-rose-500/50 text-rose-200 font-bold text-xs inline-flex items-center gap-1.5 transition-all cursor-pointer shadow-xs disabled:opacity-50"
+                          title="Remove student who is no longer using the platform or was mistakenly recorded"
+                        >
+                          <Trash2 size={13} />
+                          {deletingStudentKey === a.id ? 'Removing...' : 'Delete'}
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1212,6 +1268,22 @@ export function CityManagerOperationsPanel() {
                       <AlertTriangle size={12} />
                       <span>Emergency Reassign Escort</span>
                     </button>
+                    <button
+                      type="button"
+                      disabled={deletingStudentKey === (req.assignment_id || req.booking_id)}
+                      onClick={() =>
+                        handleDeleteStudentAssignment({
+                          studentId: req.child_id,
+                          assignmentId: req.assignment_id,
+                          bookingId: req.booking_id,
+                          studentName: req.child_name,
+                        })
+                      }
+                      className="w-full py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 font-black text-[11px] border border-rose-500/40 cursor-pointer transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Trash2 size={12} />
+                      <span>{deletingStudentKey === (req.assignment_id || req.booking_id) ? 'Removing...' : 'Delete Student'}</span>
+                    </button>
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -1258,6 +1330,22 @@ export function CityManagerOperationsPanel() {
                     >
                       <CheckCircle2 size={14} />
                       <span>{processingBookingId === req.booking_id ? 'Clearing...' : 'Approve & Clear'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingStudentKey === req.booking_id}
+                      onClick={() =>
+                        handleDeleteStudentAssignment({
+                          studentId: req.child_id,
+                          assignmentId: req.assignment_id,
+                          bookingId: req.booking_id,
+                          studentName: req.child_name,
+                        })
+                      }
+                      className="w-full px-4 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-200 font-black text-xs cursor-pointer transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Trash2 size={13} />
+                      <span>{deletingStudentKey === req.booking_id ? 'Removing...' : 'Delete Student'}</span>
                     </button>
                   </div>
                 )}

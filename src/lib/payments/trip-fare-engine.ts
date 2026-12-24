@@ -1,6 +1,11 @@
 import { getAdminClient } from '@/lib/supabase/admin';
 import { getOrCreateEscortWallet, notifyEscortDailyPayoutDrop, formatKoboToNgn } from '@/lib/escort/escort-wallet';
 import { todayInLagos } from '@/lib/timezone';
+import {
+  resolveApprovedStudentLegFare,
+  splitGrossInclusive6Percent,
+  type TripLegPeriod,
+} from '@/lib/payments/approved-fare-resolver';
 
 export interface TripAuthorizationResult {
   success: boolean;
@@ -67,10 +72,13 @@ export class TripFareEngine {
     if (!grossKobo || grossKobo <= 0) {
       throw new Error('FINTECH_INVALID_AMOUNT: Gross fare amount must be a positive integer kobo.');
     }
-    const vatKobo = Math.round((grossKobo * 6) / 100);
-    const kmKobo = grossKobo - vatKobo;
-    const myedurideKmKobo = Math.round((kmKobo * 20) / 100);
-    const driverShareKobo = kmKobo - myedurideKmKobo;
+    // Exact 6% inclusive extraction: gross = km_fee * 1.06
+    const {
+      kmFeeKobo: kmKobo,
+      serviceChargeKobo: vatKobo,
+      discKm20Kobo: myedurideKmKobo,
+      escort80Kobo: driverShareKobo,
+    } = splitGrossInclusive6Percent(grossKobo);
     const platformShareKobo = vatKobo + myedurideKmKobo;
 
     if (driverShareKobo + platformShareKobo !== grossKobo) {
@@ -151,6 +159,161 @@ export class TripFareEngine {
       escrow_hold_id: data.escrow_hold_id,
       pickup_leg_id: data.pickup_leg_id,
       dropoff_leg_id: data.dropoff_leg_id,
+    };
+  }
+
+  /**
+   * PER-LEG BOARDING ESCROW HOLD:
+   * Called the moment a child is accepted into the vehicle (morning or afternoon leg).
+   * Resolves the City Manager-approved leg fare, deducts from parent's wallet into escrow,
+   * and BLOCKS boarding with INSUFFICIENT_FUNDS (+ parent alert) if wallet balance is too low.
+   */
+  public static async holdLegEscrowOnBoarding(params: {
+    studentId: string;
+    legPeriod: TripLegPeriod;
+    escortUserId: string;
+    schoolId?: string | null;
+    sessionId?: string | null;
+  }): Promise<TripAuthorizationResult & { already_held?: boolean; km_fee_ngn?: number; service_charge_ngn?: number }> {
+    const supabase = getAdminClient();
+    const today = todayInLagos();
+    const approvedFare = await resolveApprovedStudentLegFare(
+      params.studentId,
+      params.legPeriod,
+      params.schoolId
+    );
+
+    if (!approvedFare.parentUserId) {
+      return {
+        success: false,
+        authorized: false,
+        error: 'PARENT_WALLET_NOT_LINKED',
+      };
+    }
+
+    const escortWallet = await getOrCreateEscortWallet(params.escortUserId);
+    const idempotencyKey = `LEG-${params.legPeriod.toUpperCase()}-${params.studentId}-${today}`;
+
+    const { data, error } = await supabase.rpc('execute_atomic_leg_escrow_hold', {
+      p_student_id: params.studentId,
+      p_parent_user_id: approvedFare.parentUserId,
+      p_school_id: approvedFare.schoolId || params.schoolId || null,
+      p_escort_wallet_id: escortWallet?.walletId || null,
+      p_km_fee_kobo: approvedFare.kmFeeKobo,
+      p_service_charge_kobo: approvedFare.serviceChargeKobo,
+      p_leg_period: params.legPeriod,
+      p_idempotency_key: idempotencyKey,
+      p_session_id: params.sessionId || null,
+    });
+
+    if (error) {
+      console.error('[TripFareEngine] holdLegEscrowOnBoarding RPC error:', error);
+      return {
+        success: false,
+        authorized: false,
+        error: error.message || 'Escrow hold failed',
+      };
+    }
+
+    if (!data?.success && data?.error === 'INSUFFICIENT_FUNDS') {
+      await this.notifyParentInsufficientFunds(
+        approvedFare.parentUserId,
+        params.studentId,
+        Number(data.required_ngn ?? approvedFare.grossKobo / 100),
+        Number(data.available_balance_ngn ?? 0)
+      );
+      return {
+        success: false,
+        authorized: false,
+        error: 'INSUFFICIENT_FUNDS',
+        available_balance_ngn: Number(data.available_balance_ngn ?? 0),
+        required_ngn: Number(data.required_ngn ?? approvedFare.grossKobo / 100),
+      };
+    }
+
+    return {
+      success: true,
+      authorized: true,
+      already_held: Boolean(data?.already_held),
+      reference: data?.reference,
+      escrow_hold_id: data?.escrow_hold_id,
+      required_ngn: approvedFare.grossKobo / 100,
+      km_fee_ngn: approvedFare.kmFeeKobo / 100,
+      service_charge_ngn: approvedFare.serviceChargeKobo / 100,
+    };
+  }
+
+  /**
+   * PER-LEG DROP-OFF SETTLEMENT:
+   * Called the moment a child is dropped off at school (morning leg) or home (afternoon leg).
+   * Atomically releases escrow:
+   *   - 80% of KM fee -> Escort wallet (available_balance_kobo)
+   *   - 20% of KM fee -> DISC Limited 20% KM Commission Account (disc_km_commission)
+   *   -  6% charge    -> DISC Limited 6% Service Charge Account (disc_service_charge)
+   */
+  public static async releaseLegEscrowOnDropoff(params: {
+    studentId: string;
+    legPeriod: TripLegPeriod;
+    escortUserId?: string | null;
+  }): Promise<{
+    success: boolean;
+    released: boolean;
+    escort_80_ngn?: number;
+    disc_km_20_ngn?: number;
+    disc_charge_6_ngn?: number;
+    error?: string;
+  }> {
+    const supabase = getAdminClient();
+    const today = todayInLagos();
+    const idempotencyKey = `LEG-${params.legPeriod.toUpperCase()}-${params.studentId}-${today}`;
+
+    let escortWalletId: string | null = null;
+    if (params.escortUserId) {
+      const escortWallet = await getOrCreateEscortWallet(params.escortUserId);
+      escortWalletId = escortWallet?.walletId || null;
+    }
+
+    const { data, error } = await supabase.rpc('execute_atomic_leg_escrow_release', {
+      p_student_id: params.studentId,
+      p_leg_period: params.legPeriod,
+      p_escort_wallet_id: escortWalletId,
+      p_idempotency_key: idempotencyKey,
+    });
+
+    if (error) {
+      console.error('[TripFareEngine] releaseLegEscrowOnDropoff RPC error:', error);
+      return { success: false, released: false, error: error.message };
+    }
+
+    if (!data?.success) {
+      return { success: false, released: false, error: data?.error || 'NO_ACTIVE_ESCROW_HOLD' };
+    }
+
+    // Immediately mirror updated escort available balance onto user_profiles for instant UI reflection
+    if (params.escortUserId && data.escort_wallet_id) {
+      try {
+        const { data: freshWallet } = await supabase
+          .from('wallets')
+          .select('available_balance_kobo')
+          .eq('id', data.escort_wallet_id)
+          .maybeSingle();
+        if (freshWallet) {
+          await supabase
+            .from('user_profiles')
+            .update({ wallet_balance: Number(freshWallet.available_balance_kobo || 0) / 100 })
+            .eq('id', params.escortUserId);
+        }
+      } catch {
+        // Non-blocking sync
+      }
+    }
+
+    return {
+      success: true,
+      released: true,
+      escort_80_ngn: Number(data.escort_80_ngn ?? 0),
+      disc_km_20_ngn: Number(data.disc_km_20_ngn ?? 0),
+      disc_charge_6_ngn: Number(data.disc_charge_6_ngn ?? 0),
     };
   }
 

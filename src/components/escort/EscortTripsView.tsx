@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client';
+import { StudentPhotoAvatar } from './StudentPhotoAvatar';
 
 import { useState, useEffect } from 'react';
 import {
@@ -482,13 +483,10 @@ export default function EscortTripsView({
                 {/* Top: Photo, Student Name, School & City Manager Approval */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <img
-                      src={st.photo_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                      alt={st.name}
-                      className="w-12 h-12 rounded-2xl object-cover border-2 border-white shadow-xs shrink-0"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
-                      }}
+                    <StudentPhotoAvatar
+                      src={st.photo_url}
+                      name={st.name}
+                      className="w-14 h-14 rounded-2xl border-2 border-white shadow-xs"
                     />
                     <div className="min-w-0">
                       <h4 className="font-black text-slate-900 text-xs leading-tight truncate">{st.name}</h4>

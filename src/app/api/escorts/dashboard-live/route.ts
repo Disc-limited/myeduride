@@ -19,6 +19,7 @@ import {
 import { ensureAutoReadyForPickup, isDismissalWindowOpen } from '@/lib/gate/auto-ready-pickup';
 import { computeCutoffFromTimeString } from '@/lib/escort/pickup-cutoff';
 import { TripFareEngine } from '@/lib/payments/trip-fare-engine';
+import { photoSrc } from '@/lib/photo';
 
 export const dynamic = 'force-dynamic';
 
@@ -417,20 +418,48 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 4.2 Fetch linked transport_bookings
+    // 4.2 Fetch linked transport_bookings (by assignment booking_id AND by assigned student_id
+    //     so reassigned students ALWAYS retain their City Manager-approved fare)
     const assignmentBookingIds = liveAssignments.map((a) => a.booking_id).filter(Boolean);
+    const assignmentStudentIds = Array.from(
+      new Set(liveAssignments.map((a) => a.student_id).filter(Boolean))
+    );
     let liveBookings: any[] = [];
     try {
-      let bQuery = supabase.from('transport_bookings').select(`
+      const bookingSelect = `
           *,
           student:students(id, first_name, last_name, photo_url, student_id_number, house_address, house_lat, house_lng, house_landmark, house_notes, custom_fields, school_classes(name)),
           parent:user_profiles!parent_user_id(full_name, phone)
-        `);
+        `;
+      const bookingMap = new Map<string, any>();
 
       if (assignmentBookingIds.length > 0) {
-        const { data: bData } = await bQuery.in('id', assignmentBookingIds);
-        if (bData) liveBookings = bData;
+        const { data: bData } = await supabase
+          .from('transport_bookings')
+          .select(bookingSelect)
+          .in('id', assignmentBookingIds);
+        for (const b of bData || []) bookingMap.set(b.id, b);
       }
+
+      if (assignmentStudentIds.length > 0) {
+        const { data: studentBookings } = await supabase
+          .from('transport_bookings')
+          .select(bookingSelect)
+          .in('student_id', assignmentStudentIds)
+          .order('created_at', { ascending: false })
+          .limit(200);
+        for (const b of studentBookings || []) {
+          if (!bookingMap.has(b.id)) bookingMap.set(b.id, b);
+        }
+      }
+
+      // Sort bookings so rows with City Manager fare_correction/discount come first per student
+      liveBookings = Array.from(bookingMap.values()).sort((a, b) => {
+        const aHasCorr = String(a.notes || '').includes('fare_correction') || String(a.notes || '').includes('discount') ? 1 : 0;
+        const bHasCorr = String(b.notes || '').includes('fare_correction') || String(b.notes || '').includes('discount') ? 1 : 0;
+        if (bHasCorr !== aHasCorr) return bHasCorr - aHasCorr;
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
     } catch (err) {
       console.warn('[dashboard-live] transport_bookings query notice:', err);
     }
@@ -979,7 +1008,7 @@ export async function GET(request: NextRequest) {
           st.name || `${st.first_name || ''} ${st.last_name || ''}`.trim() || 'Assigned Student',
         student_id_number: st.student_id_number || null,
         class_name: cls,
-        photo_url: st.photo_url || null,
+        photo_url: photoSrc(st.photo_url) || null,
         trip_type: normalizedTripType,
         school_id: matchAssignment?.school_id || st.school_id || rowSchool?.id || null,
         school_name: assignedSchoolName,
@@ -1074,28 +1103,8 @@ export async function GET(request: NextRequest) {
 
     const operationalManifest = studentManifest.filter((s) => s.city_manager_approved);
 
-    // Auto-deduct daily transport fee for active students whose agreed pickup time has arrived
-    for (const s of operationalManifest) {
-      if (!s.is_canceled_by_parent) {
-        const cutoff = computeCutoffFromTimeString(s.pickup_time);
-        if (cutoff.isPastCutoff) {
-          const tripRow = todayDailyTrips.find((t) => t.student_id === s.id);
-          if (!tripRow?.fee_deducted) {
-            try {
-              await TripFareEngine.autoDeductTripFeeIfPastCutoff({
-                studentId: s.id,
-                parentUserId: s.parent_id,
-                schoolId: s.school_id || schoolId || '',
-                grossKobo: s.daily_fare ? Math.round(Number(s.daily_fare) * 100) : undefined,
-                escortId: escortProfile?.id || (session?.user_id as string),
-              });
-            } catch (err) {
-              console.warn('[dashboard-live] autoDeductTripFeeIfPastCutoff notice:', s.id, err);
-            }
-          }
-        }
-      }
-    }
+    // Per-leg deduction is now triggered strictly when the child is accepted into the vehicle
+    // (boarding escrow hold), NOT passively during dashboard polling.
 
     // Compute Today's Total Earnings Summary for Escort (excluding students canceled before cutoff)
     const billableStudents = operationalManifest.filter((s) => !s.is_canceled_by_parent);
@@ -1380,7 +1389,7 @@ export async function GET(request: NextRequest) {
               id: u.id,
               name: u.full_name || null,
               phone: u.phone || null,
-              photo_url: u.avatar_url || null,
+              photo_url: photoSrc(u.avatar_url) || null,
               status: 'Active Shift',
             };
           }
@@ -1695,7 +1704,7 @@ export async function GET(request: NextRequest) {
             vehicle_name: assignedVehicle.vehicle_name || null,
             type: assignedVehicle.vehicle_type || assignedVehicle.vehicle_name || null,
             capacity: assignedVehicle.capacity || null,
-            photo_url: assignedVehicle.photo_url || null,
+            photo_url: photoSrc(assignedVehicle.photo_url) || null,
           }
         : null,
       route: assignedRoute
@@ -2294,6 +2303,26 @@ export async function POST(request: NextRequest) {
         .in('escort_id', [escortTripId, escortApp?.user_id, session?.user_id].filter(Boolean))
         .maybeSingle();
 
+      if (action !== 'afternoon_home_dropoff' && session?.user_id) {
+        const holdRes = await TripFareEngine.holdLegEscrowOnBoarding({
+          studentId: student_id,
+          legPeriod: 'morning',
+          escortUserId: session.user_id,
+          schoolId: targetSchoolId,
+        });
+        if (!holdRes.authorized && holdRes.error === 'INSUFFICIENT_FUNDS') {
+          return NextResponse.json(
+            {
+              error: `Boarding blocked: Parent wallet balance (₦${Number(holdRes.available_balance_ngn ?? 0).toLocaleString()}) is below the approved morning leg fare (₦${Number(holdRes.required_ngn ?? 0).toLocaleString()}). Parent has been alerted.`,
+              code: 'INSUFFICIENT_FUNDS',
+              available_balance_ngn: holdRes.available_balance_ngn,
+              required_ngn: holdRes.required_ngn,
+            },
+            { status: 402 }
+          );
+        }
+      }
+
       const tripPatch =
         action === 'afternoon_home_dropoff'
           ? {
@@ -2317,6 +2346,18 @@ export async function POST(request: NextRequest) {
           school_id: targetSchoolId,
           ...tripPatch,
         });
+      }
+
+      if (action === 'afternoon_home_dropoff' && session?.user_id) {
+        try {
+          await TripFareEngine.releaseLegEscrowOnDropoff({
+            studentId: student_id,
+            legPeriod: 'afternoon',
+            escortUserId: session.user_id,
+          });
+        } catch (relErr) {
+          console.warn('[dashboard-live] afternoon per-leg settlement notice:', relErr);
+        }
       }
 
       return NextResponse.json({
@@ -2370,32 +2411,19 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Minimum withdrawal amount is ₦500' }, { status: 400 });
       }
 
-      // Close of Work check: Escort can withdraw after close of work
-      const { data: escortRecord } = await supabase
-        .from('escort_applications')
-        .select('today_trip_status')
-        .eq('user_id', session.user_id)
-        .maybeSingle();
-
-      if (escortRecord?.today_trip_status === 'in_progress') {
-        return NextResponse.json(
-          {
-            error:
-              'Active transit trip in progress. Earnings unlock for withdrawal after close of work (when afternoon drop-offs are concluded or shift is closed).',
-          },
-          { status: 400 }
-        );
-      }
-
+      // Only settled available_balance_kobo can be withdrawn; in-transit rides remain safely in escrow/pending_earnings.
       const amountKobo = Math.round(numAmount * 100);
 
-      // Find or provision escort wallet
-      let { data: w } = await supabase
+      // Find escort wallet (prefer entity_type = 'escort' with highest available balance)
+      const { data: escortWallets } = await supabase
         .from('wallets')
         .select('*')
         .eq('user_id', session.user_id)
         .eq('entity_type', 'escort')
-        .maybeSingle();
+        .order('available_balance_kobo', { ascending: false })
+        .limit(1);
+
+      let w = escortWallets?.[0] || null;
 
       if (!w) {
         const { data: anyW } = await supabase
@@ -2437,8 +2465,9 @@ export async function POST(request: NextRequest) {
           p_metadata: {
             user_id: session.user_id,
             requested_by_name: (session as any).full_name || 'Escort Officer',
-            payout_bank: w.virtual_bank_name || null,
+            payout_bank: w.payout_bank_code || w.virtual_bank_name || null,
             payout_account: w.payout_account_number || null,
+            payout_account_name: w.payout_account_name || null,
           },
         }
       );

@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client';
+import { StudentPhotoAvatar } from './StudentPhotoAvatar';
 
 import { useState } from 'react';
 import {
@@ -186,13 +187,10 @@ export default function EscortStudentsView({
               {/* Top Identity Block */}
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <img
-                    src={st.photo_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                    alt={st.name}
-                    className="w-14 h-14 rounded-2xl object-cover border-2 border-emerald-500 shadow-xs shrink-0"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
-                    }}
+                  <StudentPhotoAvatar
+                    src={st.photo_url}
+                    name={st.name}
+                    className="w-14 h-14 rounded-2xl border-2 border-emerald-500 shadow-xs"
                   />
                   <div className="min-w-0 space-y-0.5">
                     <h3 className="font-black text-slate-900 text-sm leading-tight truncate">{st.name}</h3>
@@ -382,10 +380,10 @@ export default function EscortStudentsView({
 
             {/* Student Overview Header */}
             <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-100">
-              <img
-                src={directionsModalStudent.photo_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                alt={directionsModalStudent.name}
-                className="w-12 h-12 rounded-xl object-cover border border-emerald-500 shrink-0"
+              <StudentPhotoAvatar
+                src={directionsModalStudent.photo_url}
+                name={directionsModalStudent.name}
+                className="w-12 h-12 rounded-xl border border-emerald-500"
               />
               <div className="min-w-0">
                 <h4 className="font-extrabold text-slate-900 text-sm">{directionsModalStudent.name}</h4>

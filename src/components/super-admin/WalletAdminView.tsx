@@ -93,11 +93,50 @@ interface StatsSummary {
   total_reserved_ngn: number;
   total_school_gate_units?: number;
   total_schools?: number;
+  disc_km_commission_balance_ngn?: number;
+  disc_service_charge_balance_ngn?: number;
+  disc_today_km_20_ngn?: number;
+  disc_today_charge_6_ngn?: number;
+  disc_today_total_realized_ngn?: number;
 }
 
 export default function WalletAdminView() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [reportPeriod, setReportPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('daily');
+  const [reportEntity, setReportEntity] = useState<string>('all');
+  const [reportSummary, setReportSummary] = useState<{
+    total_transactions: number;
+    total_credits_ngn: number;
+    total_debits_ngn: number;
+    disc_km_20_ngn: number;
+    disc_charge_6_ngn: number;
+    disc_total_realized_ngn: number;
+    label?: string;
+  } | null>(null);
+  const [loadingReport, setLoadingReport] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingReport(true);
+    fetch(`/api/wallet/reports?period=${reportPeriod}&entity_type=${reportEntity}`, {
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (active && d?.success && d.summary) {
+          setReportSummary({ ...d.summary, label: d.range?.label });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingReport(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reportPeriod, reportEntity]);
   const [wallets, setWallets] = useState<WalletItem[]>([]);
   const [candidateUsers, setCandidateUsers] = useState<CandidateUser[]>([]);
   const [candidateSchools, setCandidateSchools] = useState<CandidateSchool[]>([]);
@@ -684,6 +723,128 @@ export default function WalletAdminView() {
             <PlusCircle size={16} />
             <span>Create Wallet</span>
           </button>
+        </div>
+      </div>
+
+      {/* DISC Limited Dual Revenue Accounts (20% KM Commission vs 6% Service Charge) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full min-w-0">
+        <div className="bg-gradient-to-br from-emerald-950 to-slate-900 text-white p-4 rounded-2xl border border-emerald-800/60 shadow-xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 block">
+            DISC 20% KM Commission Account
+          </span>
+          <div className="text-xl sm:text-2xl font-black mt-1">
+            {loading ? '...' : `₦${Number(stats?.disc_km_commission_balance_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          </div>
+          <span className="text-[11px] text-emerald-200/80 block mt-0.5">
+            Realized today: ₦{Number(stats?.disc_today_km_20_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        </div>
+
+        <div className="bg-gradient-to-br from-blue-950 to-slate-900 text-white p-4 rounded-2xl border border-blue-800/60 shadow-xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-blue-300 block">
+            DISC 6% Service Charge Account
+          </span>
+          <div className="text-xl sm:text-2xl font-black mt-1">
+            {loading ? '...' : `₦${Number(stats?.disc_service_charge_balance_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          </div>
+          <span className="text-[11px] text-blue-200/80 block mt-0.5">
+            Realized today: ₦{Number(stats?.disc_today_charge_6_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        </div>
+
+        <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white p-4 rounded-2xl border border-slate-700 shadow-xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 block">
+            DISC Total Realized Today (20% + 6%)
+          </span>
+          <div className="text-xl sm:text-2xl font-black mt-1 text-amber-300">
+            {loading ? '...' : `₦${Number(stats?.disc_today_total_realized_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          </div>
+          <span className="text-[11px] text-slate-300 block mt-0.5">
+            Auto-settled on school &amp; home drop-off
+          </span>
+        </div>
+      </div>
+
+      {/* Financial Transaction Reports Bar (Daily / Weekly / Monthly / Yearly) */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-3 w-full min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-black text-slate-900">
+              Financial Transaction Reports
+            </h3>
+            <p className="text-xs text-slate-500">
+              {reportSummary?.label || 'Intact ledger breakdown across Daily, Weekly, Monthly, and Yearly periods.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs">
+              {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setReportPeriod(p)}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 font-bold capitalize transition ${
+                    reportPeriod === p
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <select
+              value={reportEntity}
+              onChange={(e) => setReportEntity(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+            >
+              <option value="all">All Accounts</option>
+              <option value="disc_km_commission">DISC 20% KM Account</option>
+              <option value="disc_service_charge">DISC 6% Charge Account</option>
+              <option value="escort">Escort Wallets</option>
+              <option value="parent">Parent Wallets</option>
+              <option value="school">School Wallets</option>
+            </select>
+            <a
+              href={`/api/wallet/reports?period=${reportPeriod}&entity_type=${reportEntity}&format=csv`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              Export CSV
+            </a>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="rounded-xl border border-slate-100 bg-slate-50 p-2.5">
+            <span className="text-[10px] font-bold uppercase text-slate-500 block">Transactions</span>
+            <span className="text-base font-black text-slate-900">
+              {loadingReport ? '...' : (reportSummary?.total_transactions ?? 0)}
+            </span>
+          </div>
+          <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-2.5">
+            <span className="text-[10px] font-bold uppercase text-emerald-700 block">Total Credits</span>
+            <span className="text-base font-black text-emerald-800">
+              {loadingReport ? '...' : `₦${Number(reportSummary?.total_credits_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+            </span>
+          </div>
+          <div className="rounded-xl border border-rose-100 bg-rose-50/70 p-2.5">
+            <span className="text-[10px] font-bold uppercase text-rose-700 block">Total Debits</span>
+            <span className="text-base font-black text-rose-800">
+              {loadingReport ? '...' : `₦${Number(reportSummary?.total_debits_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+            </span>
+          </div>
+          <div className="rounded-xl border border-teal-100 bg-teal-50/70 p-2.5">
+            <span className="text-[10px] font-bold uppercase text-teal-700 block">DISC 20% KM</span>
+            <span className="text-base font-black text-teal-900">
+              {loadingReport ? '...' : `₦${Number(reportSummary?.disc_km_20_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+            </span>
+          </div>
+          <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-2.5">
+            <span className="text-[10px] font-bold uppercase text-blue-700 block">DISC 6% Charge</span>
+            <span className="text-base font-black text-blue-900">
+              {loadingReport ? '...' : `₦${Number(reportSummary?.disc_charge_6_ngn ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`}
+            </span>
+          </div>
         </div>
       </div>
 

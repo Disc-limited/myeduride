@@ -1794,27 +1794,169 @@ export async function POST(request: NextRequest) {
       if (error) throw error; await audit(db, session.user_id, 'BOOKING_RECEIVED', 'transport_booking', data.id, { source: body.source || 'city_manager' });
       return NextResponse.json({ success: true, booking: data });
     }
+    if (body.action === 'delete_student_assignment' || body.action === 'remove_student_from_transport') {
+      const studentId = String(body.studentId || '').trim();
+      const assignmentId = String(body.assignmentId || '').trim();
+      const bookingId = String(body.bookingId || '').trim();
+      const deactivateStudent = body.deactivateStudent !== false;
+      const nowIso = new Date().toISOString();
+
+      if (!studentId && !assignmentId && !bookingId) {
+        return NextResponse.json(
+          { error: 'studentId, assignmentId, or bookingId is required' },
+          { status: 400 }
+        );
+      }
+
+      // Resolve studentId if only assignmentId or bookingId was passed
+      let resolvedStudentId = studentId;
+      if (!resolvedStudentId && assignmentId) {
+        const { data: aRow } = await db
+          .from('escort_assignments')
+          .select('student_id')
+          .eq('id', assignmentId)
+          .maybeSingle();
+        resolvedStudentId = aRow?.student_id || '';
+      }
+      if (!resolvedStudentId && bookingId) {
+        const { data: bRow } = await db
+          .from('transport_bookings')
+          .select('student_id')
+          .eq('id', bookingId)
+          .maybeSingle();
+        resolvedStudentId = bRow?.student_id || '';
+      }
+
+      // 1. Cancel / remove escort assignments
+      if (resolvedStudentId) {
+        await db
+          .from('escort_assignments')
+          .update({
+            status: 'cancelled',
+            notes: body.reason || 'Removed by City Manager (student no longer using platform / mistaken entry)',
+            updated_at: nowIso,
+          })
+          .eq('student_id', resolvedStudentId)
+          .not('status', 'in', '(cancelled,canceled)');
+      } else if (assignmentId) {
+        await db
+          .from('escort_assignments')
+          .update({
+            status: 'cancelled',
+            notes: body.reason || 'Removed by City Manager',
+            updated_at: nowIso,
+          })
+          .eq('id', assignmentId);
+      }
+
+      // 2. Cancel transport bookings
+      if (resolvedStudentId) {
+        await db
+          .from('transport_bookings')
+          .update({ status: 'cancelled', updated_at: nowIso })
+          .eq('student_id', resolvedStudentId)
+          .not('status', 'in', '(cancelled,canceled,rejected)');
+      } else if (bookingId) {
+        await db
+          .from('transport_bookings')
+          .update({ status: 'cancelled', updated_at: nowIso })
+          .eq('id', bookingId);
+      }
+
+      // 3. Deactivate route assignments & mark student inactive if requested
+      if (resolvedStudentId) {
+        await db
+          .from('student_route_assignments')
+          .update({ is_active: false })
+          .eq('student_id', resolvedStudentId);
+
+        if (deactivateStudent) {
+          await db
+            .from('students')
+            .update({ is_active: false, updated_at: nowIso })
+            .eq('id', resolvedStudentId);
+        }
+      }
+
+      await audit(
+        db,
+        session.user_id,
+        deactivateStudent ? 'CITY_MANAGER_REMOVED_STUDENT' : 'CITY_MANAGER_DELETED_ASSIGNMENT',
+        'student',
+        resolvedStudentId || assignmentId || bookingId,
+        { studentId: resolvedStudentId || null, assignmentId: assignmentId || null, bookingId: bookingId || null, deactivateStudent }
+      );
+
+      return NextResponse.json({
+        success: true,
+        removed_student_id: resolvedStudentId || null,
+        deactivated: deactivateStudent,
+        message: deactivateStudent
+          ? 'Student removed from escort assignments, bookings, and active platform rosters.'
+          : 'Student assignment and booking removed from escort pickup list.',
+      });
+    }
+
     if (body.action === 'assign' || body.action === 'reassign') {
       if (!body.escortApplicationId || !body.schoolId) return NextResponse.json({ error: 'Approved escort and school are required' }, { status: 400 });
       const { data: escort } = await db.from('escort_applications').select('id,status,availability_status,emergency_pool_enabled,full_name,phone').eq('id', body.escortApplicationId).maybeSingle();
       if (!escort || !['CITY_MANAGER_APPROVED', 'ACTIVE'].includes(escort.status)) return NextResponse.json({ error: 'Escort must be City Manager approved before dispatch' }, { status: 400 });
       if (['emergency', 'deputy'].includes(body.assignmentType) && (!escort.emergency_pool_enabled || escort.availability_status !== 'available')) return NextResponse.json({ error: 'Select an available escort from the emergency pool' }, { status: 400 });
+
+      // Preserve booking_id & any City Manager fare_correction metadata when reassigning
+      let resolvedBookingId: string | null = body.bookingId || null;
+      let preservedNotes: string | null = null;
       if (body.action === 'reassign' && body.replacesAssignmentId) {
+        const { data: prevAss } = await db
+          .from('escort_assignments')
+          .select('id, booking_id, notes, student_id')
+          .eq('id', body.replacesAssignmentId)
+          .maybeSingle();
+
+        if (prevAss?.booking_id && !resolvedBookingId) {
+          resolvedBookingId = prevAss.booking_id;
+        }
+        if (prevAss?.notes) {
+          try {
+            const parsedPrev = typeof prevAss.notes === 'string' ? JSON.parse(prevAss.notes) : prevAss.notes;
+            if (parsedPrev && typeof parsedPrev === 'object' && (parsedPrev.fare_correction || parsedPrev.discount)) {
+              preservedNotes = JSON.stringify({
+                ...parsedPrev,
+                reassignment_note: body.notes || `Reassigned by City Manager to ${escort.full_name}`,
+                reassigned_at: new Date().toISOString(),
+              });
+            }
+          } catch {
+            // prev notes was plain text
+          }
+        }
         await db.from('escort_assignments').update({ status: 'reassigned', updated_at: new Date().toISOString() }).eq('id', body.replacesAssignmentId);
       }
+
+      if (!resolvedBookingId && body.studentId) {
+        const { data: latestBooking } = await db
+          .from('transport_bookings')
+          .select('id')
+          .eq('student_id', body.studentId)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        resolvedBookingId = latestBooking?.id || null;
+      }
+
       const { data, error } = await db.from('escort_assignments').insert({
-        booking_id: body.bookingId || null,
+        booking_id: resolvedBookingId,
         escort_application_id: body.escortApplicationId,
         school_id: body.schoolId,
         student_id: body.studentId || null,
         assignment_type: body.assignmentType || 'standard',
         assigned_by: session.user_id,
         replaces_assignment_id: body.replacesAssignmentId || null,
-        notes: body.notes || (body.action === 'reassign' ? `Reassigned by City Manager to ${escort.full_name}` : null),
+        notes: preservedNotes || body.notes || (body.action === 'reassign' ? `Reassigned by City Manager to ${escort.full_name}` : null),
         status: ['emergency', 'deputy'].includes(body.assignmentType) ? 'pending_confirmation' : 'active'
       }).select().single();
       if (error) throw error;
-      if (data.status === 'active' && body.bookingId) await db.from('transport_bookings').update({ status: 'assigned', updated_at: new Date().toISOString() }).eq('id', body.bookingId);
+      if (data.status === 'active' && resolvedBookingId) await db.from('transport_bookings').update({ status: 'assigned', updated_at: new Date().toISOString() }).eq('id', resolvedBookingId);
       
       // Also synchronize with dismissal_requests so School Admin pickup list reflects the reassigned escort immediately
       if (body.studentId && body.schoolId) {

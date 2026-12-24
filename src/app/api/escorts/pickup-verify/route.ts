@@ -585,6 +585,26 @@ export async function POST(request: NextRequest) {
     let updatedTrip: any = null;
 
     if (action === 'morning_pickup') {
+      // PER-LEG BOARDING ESCROW HOLD (Morning Leg) — Block boarding on insufficient parent balance
+      const holdRes = await TripFareEngine.holdLegEscrowOnBoarding({
+        studentId: student_id,
+        legPeriod: 'morning',
+        escortUserId: session.user_id,
+        schoolId: targetSchoolId,
+      });
+
+      if (!holdRes.authorized && holdRes.error === 'INSUFFICIENT_FUNDS') {
+        return NextResponse.json(
+          {
+            error: `Boarding blocked: Parent wallet balance (₦${Number(holdRes.available_balance_ngn ?? 0).toLocaleString()}) is below the approved morning leg fare (₦${Number(holdRes.required_ngn ?? 0).toLocaleString()}). Parent has been alerted to fund their wallet.`,
+            code: 'INSUFFICIENT_FUNDS',
+            available_balance_ngn: holdRes.available_balance_ngn,
+            required_ngn: holdRes.required_ngn,
+          },
+          { status: 402 }
+        );
+      }
+
       if (existingTrip) {
         const { data, error } = await supabase
           .from('escort_student_daily_trips')
@@ -592,6 +612,8 @@ export async function POST(request: NextRequest) {
             morning_picked_up: true,
             morning_picked_up_at: timestamp,
             morning_pin_verified: Boolean(pin_code),
+            fee_deducted: Boolean(holdRes.authorized),
+            fee_status: holdRes.authorized ? 'held_in_escrow' : undefined,
             updated_at: timestamp,
           })
           .eq('id', existingTrip.id)
@@ -610,23 +632,14 @@ export async function POST(request: NextRequest) {
             morning_picked_up: true,
             morning_picked_up_at: timestamp,
             morning_pin_verified: Boolean(pin_code),
+            fee_deducted: Boolean(holdRes.authorized),
+            fee_status: holdRes.authorized ? 'held_in_escrow' : 'pending',
             updated_at: timestamp,
           })
           .select()
           .single();
         if (error) throw error;
         updatedTrip = data;
-      }
-
-      // Phase 4: Record Leg 1 (Pickup) in financial ledger
-      try {
-        await TripFareEngine.recordLegCompletion({
-          studentId: student_id,
-          legType: 'pickup',
-          verifiedByUserId: session.user_id,
-        });
-      } catch (fareErr) {
-        console.error('[pickup-verify] Leg 1 fare tracking error:', fareErr);
       }
 
       // Notify parent about morning boarding
@@ -688,15 +701,15 @@ export async function POST(request: NextRequest) {
         updatedTrip = data;
       }
 
-      // Phase 4: Record Leg 2 (Dropoff) in financial ledger & trigger atomic fare release if both legs complete
+      // Per-Leg Afternoon Drop-Off Settlement (80% Escort, 20% DISC KM Commission, 6% DISC Service Charge)
       try {
-        await TripFareEngine.recordLegCompletion({
+        await TripFareEngine.releaseLegEscrowOnDropoff({
           studentId: student_id,
-          legType: 'dropoff',
-          verifiedByUserId: session.user_id,
+          legPeriod: 'afternoon',
+          escortUserId: session.user_id,
         });
       } catch (fareErr) {
-        console.error('[pickup-verify] Leg 2 fare tracking error:', fareErr);
+        console.error('[pickup-verify] Afternoon per-leg settlement error:', fareErr);
       }
 
       // Notify parent about afternoon safe arrival home

@@ -594,11 +594,20 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // If escort assignment, also record in escort_assignments table
+      // If escort assignment, also record in escort_assignments table linked to the student's approved booking
       if (['school_escort', 'myeduride_escort'].includes(picker_type) && picker_id) {
+        const { data: latestBooking } = await supabase
+          .from('transport_bookings')
+          .select('id')
+          .eq('student_id', student_id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
         await supabase.from('escort_assignments').insert({
           school_id,
           student_id,
+          booking_id: latestBooking?.id || null,
           escort_application_id: picker_id,
           assignment_type: picker_type === 'myeduride_escort' ? 'deputy' : 'standard',
           status: 'active',
